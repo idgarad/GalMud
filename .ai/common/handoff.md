@@ -15,3 +15,4 @@ Updated: 2026-12-09 (claude)
 
 ## Archive
 - .ai/archive/claude/20261208T193608-design-intake.jsonl.gz and 20261208T215704-inc001.jsonl.gz (email redacted). 20261209T114404-lci-inc002.jsonl.gz covers the LCI design and INC-002 (email redacted; the full transcript, so it overlaps the earlier archives).
+- .ai/archive/claude/20261209T121146-inc003-client.jsonl.gz covers INC-003 (email redacted; full transcript, overlapping the earlier archives).
