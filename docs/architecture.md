@@ -14,7 +14,7 @@ Intent and premise: [product.md](product.md).
 
 **Consequences.** GalMud owns an import step and a Postgres schema for territory data. Campaign state lives in Postgres alongside the imported map.
 
-**Owner.** UNASSIGNED - REQUIRES OWNER DESIGNATION. **Status.** Decided; not implemented.
+**Owner.** Idgarad Lyracant (project lead). **Status.** Decided; not implemented.
 
 ### Approach (proposed, JUDGMENT)
 
@@ -34,7 +34,7 @@ Intent and premise: [product.md](product.md).
 
 **Consequences.** One language across GalMud and GalaxyGen11. The .NET 8 SDK is required to build. The tests need Docker, which runs a throwaway PostgreSQL through Testcontainers.
 
-**Owner.** UNASSIGNED - REQUIRES OWNER DESIGNATION. **Status.** Approved by the project lead on 2026-12-08.
+**Owner.** Idgarad Lyracant (project lead). **Status.** Approved by the project lead on 2026-12-08.
 
 ## Home systems (decided in intent, design proposed)
 
