@@ -1,0 +1,7 @@
+/.ai/*
+!/.ai/common/
+/.ai/common/*
+!/.ai/common/handoff.md
+!/.ai/common/personas/
+!/.ai/archive/
+/Reports/
