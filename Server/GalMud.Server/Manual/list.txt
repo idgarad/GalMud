@@ -1,0 +1,24 @@
+NAME: LIST
+SUMMARY: Everything broadcast on a channel, nearest first.
+USAGE: LIST [CHANNEL <n>]
+SEE ALSO: SCAN, WHERE, WARPTO
+---
+Lists every object a channel carries, nearest first. Channel 1, the default,
+is Stellar Cartography: the star, planets, moons, stations and gates, ships
+with their transponders on, and distress beacons. A beacon gives no name.
+
+Each object has an index, a short number you can use as a target in other
+commands (ORBIT 3 AT 10, WARPTO 4). An index stays the same for the rest of
+your connection, so LIST again to see ranges change without losing track.
+
+Channel 0 carries collision data and is readable only by the Collision
+Avoidance System.
+
+Examples:
+  LIST
+  LIST CHANNEL 1
+
+Errors:
+  channel_restricted  Channel 0.
+  unknown_channel     No such channel.
+  not_logged_on       Log on first.

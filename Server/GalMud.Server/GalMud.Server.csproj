@@ -12,6 +12,7 @@
 
   <ItemGroup>
     <EmbeddedResource Include="Data\*.sql" LogicalName="GalMud.Server.Data.%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Manual\*.txt" LogicalName="GalMud.Server.Manual.%(Filename)%(Extension)" />
   </ItemGroup>
 
 </Project>

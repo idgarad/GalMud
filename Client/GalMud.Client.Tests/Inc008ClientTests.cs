@@ -35,6 +35,15 @@ public sealed class Inc008ClientTests
         Assert.Contains("Warp:    IN H-SPACE to 4, drop-out in 3.2 s", Course());
         Assert.Contains("EX charges: 2/3, next in 176 s", Course());
 
+        // The nav computer's messages on an order reply show in the status window.
+        Assert.Empty(host.Dispatch("""
+            {"cmd":"warpto","ok":true,"status":"pending","confirm":["ENGAGE","ACCEPT","CONFIRM"],"expiresInS":60,
+             "order":{"type":"warp","target":"4","km":[1,2,3],"atKm":50,"speedMs":300,"override":false},
+             "notes":["radius_added"],"messages":["Adding radius of destination object to the distance to correct destination."]}
+            """));
+        Assert.Contains("Nav: Adding radius of destination object to the distance to correct destination.",
+            host.Windows.Single(w => w.Id == "status").Text);
+
         // After the drop-out there is no warp line.
         Assert.Empty(host.DispatchFeed(Nav("null", """{"ready":2,"total":3,"nextReadyInS":170}""")));
         Assert.DoesNotContain("Warp:", Course());

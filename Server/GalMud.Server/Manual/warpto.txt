@@ -1,0 +1,49 @@
+NAME: WARPTO
+SUMMARY: Warp (H-Space transit) to an object, dropping out near it.
+USAGE: WARPTO <target> [AT <km>]
+SEE ALSO: GOTO, COURSE, ALERT, LIST
+---
+Jumps through H-Space to an object anywhere in the system. Space is
+compressed there about 12.5 million times, so long trips become short ones.
+
+The warp has three phases. COURSE and the Navigation view show each:
+
+  aligning    The ship turns its nose to the destination and gains speed
+              along the line while its exotic matter (EX) heats to operating
+              temperature (the spin-up, 10 s on the tutorial hull). It enters
+              H-Space once the spin-up is done and it is pointing within 5
+              degrees of the line.
+  in_transit  Inside H-Space the ship keeps accelerating to its top speed,
+              then slows to drop out. The faster it was going when it entered,
+              the shorter the trip: about 5 s to the planet from rest, a
+              fraction of a second at full speed.
+  arrived     The ship drops out at rest at the object's safe distance, or
+              <km> from its surface with AT, on the side facing where you
+              started. It then keeps station there. With AT, the nav
+              computer adds the object's radius to your distance and says
+              so ("Adding radius of destination object...").
+
+While in transit the ship is outside normal space: nothing can see it on a
+scan and collision avoidance ignores it, and it cannot take new orders until
+it drops out. A new order while still aligning cancels the warp.
+
+Each jump uses one charge of cool EX. The ship carries 3, and each one is
+unusable for 180 s after its jump, so you can make up to three hops back to
+back. COURSE shows how many are ready.
+
+Warps shorter than 150 km are refused: fly there with GOTO or APPROACH.
+Like every order, at green alert it waits for ENGAGE.
+
+Examples:
+  WARPTO 4
+  WARPTO 'Gate A'
+  WARPTO 4 AT 50
+
+Errors:
+  invalid_arguments    Usage as above.
+  unknown_target       No such target in this system.
+  invalid_destination  The drop-out point is not valid, e.g. too close to the
+                       surface (no reason given).
+  warp_too_short       Under 150 km away.
+  no_ex_charge         No cool EX charge is ready; readyInS says when one is.
+  in_transit           The ship is already in H-Space.

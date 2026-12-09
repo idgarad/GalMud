@@ -1,0 +1,20 @@
+NAME: LOGON
+SUMMARY: Log on and take command of one of your ships.
+USAGE: LOGON <name> <password> [SHIP <id>]
+SEE ALSO: REGISTER, WHERE, COURSE
+---
+Logs this connection on to your account and connects it to a ship: the one
+you used last, or the ship given by SHIP <id> if your account owns it.
+Several connections may command the same ship at once; an order given on one
+can be confirmed on another.
+
+Your home system runs while at least one connection is in it, and freezes
+(time stops) when the last one leaves.
+
+Example:
+  LOGON Kestrel correct-horse-battery
+
+Errors:
+  invalid_arguments    Wrong number of words.
+  logon_failed         Unknown name or wrong password (you are not told which).
+  ship_not_available   The ship does not exist or is not yours.

@@ -1,0 +1,18 @@
+NAME: ENGAGE
+ALSO: ACCEPT, CONFIRM
+SUMMARY: Confirm the order that is waiting, so the ship carries it out.
+USAGE: ENGAGE | ACCEPT | CONFIRM
+SEE ALSO: ALERT, COURSE
+---
+At green alert, every order (except EMERGENCY STOP) waits for confirmation
+before the ship acts on it. ENGAGE, ACCEPT and CONFIRM all do the same thing:
+they carry out the waiting order, checked again against the situation as it
+is now. You may confirm from any connection that commands the ship.
+
+A waiting order lapses after 60 seconds, and a new order replaces it. COURSE
+shows what is waiting and for how long. At yellow or red alert, orders are
+carried out at once and nothing waits.
+
+Errors:
+  no_pending_order  Nothing is waiting.
+  in_transit        The ship is in H-Space.

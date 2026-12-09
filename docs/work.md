@@ -10,6 +10,51 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 5. **Routes and autopilot:** a destination several warps or jumps away, flown automatically. This needs more than one system.
 6. **Later, with other systems:** warping a fleet (delegation), interdiction (the lore has no numbers yet), cloaking, propulsion modules, EX drag, and H-Space terrain (compression that varies along the route).
 
+## INC-009 · MAN: the in-game command manual
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("add a MAN command to get information on various commands with more detailed explanations so we can do things like MAN WARPTO").
+
+**Result (2026-12-09)**
+- **What was built:**
+  - 19 pages in `Server/GalMud.Server/Manual/`, embedded in the server and loaded at start (`Protocol/Manual.cs`).
+  - `GameSession.Verbs` is now the single list of command words: a word not in it is `unknown_command` before dispatch (the message now suggests MAN), and T68 checks that every word has a page and every page has a word.
+  - In the default layout, a Manual window and button in the Command view.
+- **Before the layout change,** T70 failed (no Manual window). The server tests were written with the code and first failed to compile, because `Manual.Parse` was internal; it is now public.
+- **Mutation check:** adding a command word with no page (`DOCK`) made T68 fail. The file was then restored.
+- **Final run** (after the WARPTO AT revision below): `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc009" --results-directory Reports`: **client 13 of 13 and server 64 of 64 passed.** Results files: `Reports/inc009_net8.0_20261209170415.trx` and `…170503.trx` (local, git-ignored).
+- **Real-host run** (Test environment, galmud-cli):
+  - `MAN WARPTO` and `MAN KEEP` filled the Manual window with their pages.
+  - `MAN E` gave `unknown_topic` with "'E' could be: EMERGENCY STOP, ENGAGE."
+  - The Test server and database were then stopped.
+- **Limitations:**
+  - The Manual window is on the Command view only. From another tab, MAN's page lands there and in the raw log.
+  - The desktop client was not run; the window was checked in the CLI's output.
+
+**Outcome.** A player can read, in the game, what every command does, how to use it, and what can go wrong, without the repository's docs.
+
+**Acceptance criteria**
+1. **Pages on the server.** One plain-text page per command, embedded in the server. Each page has a name, aliases where a command has several words for one thing (ACCEPT and CONFIRM under ENGAGE; UNSUBSCRIBE under SUBSCRIBE), a one-line summary, a usage line, "see also" topics, and a body. The body says what the command does, its options, an example, and the errors a player can meet. A malformed page stops the server at start.
+2. **`MAN`** lists every topic with its summary, alphabetically.
+3. **`MAN <topic>`** gives the page: `name`, `summary`, `usage`, `seeAlso` and `text`.
+   - Topics are case-insensitive and may be several words (`MAN ALL STOP`). An alias finds its page.
+   - A unique beginning finds its page (`MAN KEEP` finds KEEP RANGE).
+   - Anything else gives `unknown_topic`, naming the closest topics if any start the same way.
+4. MAN works before LOGON.
+5. **Every command the server accepts has a page, and every page is about a real command.** A test holds the two in step.
+6. **Client.** The default layout shows a page, or the list, in a Manual window in the Command view, with a Manual button.
+
+**Excluded.** Pages for layout scripting, feeds and lore topics. Translations.
+
+**Stop condition.** All tests pass, `MAN WARPTO` reads correctly in the CLI against the Test server, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T68 | 1, 5 | Server: the page set | Every page parses, with a summary, usage and body; every command word the server accepts has a page (by name or alias); every page's command word is accepted by the server (not `unknown_command`); every "see also" names a page |
+| T69 | 2–4 | Server: MAN before LOGON | `MAN` lists the topics alphabetically with summaries; `MAN warpto`, `MAN ALL STOP`, `MAN KEEP` and `MAN confirm` find WARPTO, ALL STOP, KEEP RANGE and ENGAGE; `MAN NOPE` gives `unknown_topic`; `MAN E` (ENGAGE and EMERGENCY STOP) gives `unknown_topic` naming both |
+| T70 | 6 | Client: the default layout given MAN replies | The Manual window shows the page (usage, text and see also), or the topic list |
+
 ## INC-008 · WARPTO: H-Space transit to an object
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("we need a WARPTO command to warp us to POIs"). The lead set the model (product.md, Piloting, H-Space transit):
@@ -40,6 +85,17 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 - **Limitations:**
   - Scan hiding during a transit is tested only with two ships of one account in one system, which T66 sets up by SQL. The game does not yet put two players' ships in one system.
   - The desktop client was not run for this increment; the course box was checked by T67 and in the CLI's window output.
+
+**Revision (2026-12-09, before acceptance).** The lead: "for the warpto command that should be the distance from the outer dimension of an object rather than based on it's center ... The nav computer should just state 'adding radius of destination object to the distance to correct destination'".
+- `AT <km>` is now measured from the object's surface: the drop-out is the target's radius plus `<km>` from its centre.
+- The order's `notes` gets `radius_added`, and every order reply now carries `messages`, the nav computer's words for each note. For this note it reads "Adding radius of destination object to the distance to correct destination."
+- The default layout shows the messages in the status window.
+- **Tests changed:**
+  - T65: the invalid case is now `AT 0.1`, inside the collision margin of the surface. It also checks the surface geometry and that the note appears only with AT.
+  - T66: `AT 0.1` is invalid; `AT 50` gives the note and the message.
+  - T67: the status window shows the message.
+- **Evidence:** the INC-009 final run above. On the Test server, `WARPTO 'Home I-a' AT 50` replied with the note and the message, and the status window showed "Nav: Adding radius of destination object to the distance to correct destination."
+- **Open:** GOTO `R`, APPROACH `WITHIN`, KEEP RANGE and ORBIT `AT` still measure from the centre.
 
 **Outcome.** A player can warp to any object they can name, watch the ship align, spin up, transit and drop out, and see the EX charges recover.
 

@@ -75,9 +75,11 @@ public sealed class GameSession
         if (args.Count == 0) return Reply.Error("", "invalid_arguments", "Empty command.");
         var verb = args[0].ToUpperInvariant();
         var cmd = verb.ToLowerInvariant();
+        if (!Verbs.Contains(verb)) return Reply.Error(cmd, "unknown_command", $"Unknown command '{args[0]}'. Try MAN.");
 
         return verb switch
         {
+            "MAN" => Man(cmd, args),
             "REGISTER" => await RegisterAsync(cmd, args, ct),
             "LOGON" => await LogonAsync(cmd, args, ct),
             "WHERE" => _shipId is { } s1 ? await WhereAsync(cmd, s1, ct) : Reply.NotLoggedOn(cmd),
@@ -90,7 +92,36 @@ public sealed class GameSession
             "ALERT" => _shipId is { } s6 ? Alert(cmd, s6, args) : Reply.NotLoggedOn(cmd),
             "COURSE" => _shipId is { } s7 ? Course(cmd, s7) : Reply.NotLoggedOn(cmd),
             "SUBSCRIBE" or "UNSUBSCRIBE" => _shipId is not null ? Subscription(cmd, args, verb == "SUBSCRIBE") : Reply.NotLoggedOn(cmd),
-            _ => Reply.Error(cmd, "unknown_command", $"Unknown command '{args[0]}'."),
+            _ => throw new InvalidOperationException($"Command word {verb} is listed in Verbs but not handled."),
+        };
+    }
+
+    /// <summary>
+    /// The first word of every command the server accepts. Only these reach the dispatcher, and every one has a
+    /// manual page (a test holds the two in step).
+    /// </summary>
+    public static readonly IReadOnlySet<string> Verbs = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "REGISTER", "LOGON", "WHERE", "LIST", "SCAN", "ORBIT", "APPROACH", "KEEP", "GOTO", "HOLD", "ALL",
+        "EMERGENCY", "SPEED", "WARPTO", "ENGAGE", "ACCEPT", "CONFIRM", "ALERT", "COURSE", "SUBSCRIBE",
+        "UNSUBSCRIBE", "MAN",
+    };
+
+    // MAN [<topic>]: the in-game manual (INC-009). Works before LOGON.
+    private static object Man(string cmd, IReadOnlyList<string> args)
+    {
+        if (args.Count == 1)
+            return new { cmd, ok = true, topics = Manual.Pages.Select(p => new { name = p.Name, summary = p.Summary }) };
+        var topic = string.Join(' ', args.Skip(1));
+        var (page, candidates) = Manual.Find(topic);
+        if (page is null)
+            return Reply.Error(cmd, "unknown_topic", candidates.Count > 0
+                ? $"'{topic}' could be: {string.Join(", ", candidates)}."
+                : $"No manual page for '{topic}'. MAN lists them all.");
+        return new
+        {
+            cmd, ok = true, name = page.Name, aliases = page.Aliases, summary = page.Summary, usage = page.Usage,
+            seeAlso = page.SeeAlso, text = page.Text,
         };
     }
 
@@ -360,10 +391,20 @@ public sealed class GameSession
             ? new
             {
                 cmd, ok = true, status = "pending", order, confirm = OrderPipeline.ConfirmVerbs,
-                expiresInS = NavEngine.PendingLifetimeS, notes = outcome.Notes,
+                expiresInS = NavEngine.PendingLifetimeS, notes = outcome.Notes, messages = NavMessages(outcome.Notes),
             }
-            : new { cmd, ok = true, status = "engaged", order, notes = outcome.Notes };
+            : new { cmd, ok = true, status = "engaged", order, notes = outcome.Notes, messages = NavMessages(outcome.Notes) };
     }
+
+    /// <summary>What the nav computer says about each note on an order, for players; notes stay as codes for scripts.</summary>
+    private static IReadOnlyList<string> NavMessages(IReadOnlyList<string> notes) => notes.Select(n => n switch
+    {
+        "radius_added" => "Adding radius of destination object to the distance to correct destination.",
+        "speed_capped_at_top_speed" => "Speed capped at the hull's top speed. Add OVERRIDE to exceed it.",
+        "speed_capped_at_override_limit" => "Speed capped at three times the hull's top speed.",
+        "orbit_speed_limited_by_acceleration" => "Orbit speed limited to what the drive can turn at this radius.",
+        _ => n,
+    }).ToList();
 
     // ALERT [GREEN|YELLOW|RED]
     private object Alert(string cmd, long shipId, IReadOnlyList<string> args)

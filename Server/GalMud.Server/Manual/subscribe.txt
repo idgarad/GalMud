@@ -1,0 +1,21 @@
+NAME: SUBSCRIBE
+ALSO: UNSUBSCRIBE
+SUMMARY: Start or stop live data pushed to this connection.
+USAGE: SUBSCRIBE <feed> | UNSUBSCRIBE <feed>
+SEE ALSO: COURSE, LIST, SCAN
+---
+A feed is data the server pushes to your connection five times a second,
+between replies, without you asking each time. Subscriptions last as long as
+the connection. The reference client subscribes for you after LOGON.
+
+  NAV   Your position, and the COURSE report.
+  GRID  Everything on Channel 1 and every contact within sensor range, with
+        live ranges, bearings, positions relative to you and closing speeds.
+
+Example:
+  SUBSCRIBE GRID
+
+Errors:
+  invalid_arguments  No feed named.
+  unknown_feed       No such feed.
+  not_logged_on      Log on first.

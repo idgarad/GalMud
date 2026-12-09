@@ -1,0 +1,16 @@
+NAME: SCAN
+SUMMARY: Passive scan for other ships within 100 km.
+USAGE: SCAN [PASSIVE]
+SEE ALSO: LIST, APPROACH
+---
+Listens for other ships within 100 km and reports each one as a contact:
+its presence and geometry (range, bearing, pitch) and nothing else. No name,
+no kind, no hull. A contact gets an index and an id like contact:1, both
+usable as targets.
+
+A ship that also broadcasts on Channel 1 (a beacon, say) shows up in both
+LIST and SCAN; the two are not linked for you. Ships in H-Space are outside
+normal space and do not show up at all.
+
+Errors:
+  not_logged_on  Log on first.

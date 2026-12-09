@@ -1,0 +1,17 @@
+NAME: APPROACH
+SUMMARY: Order the ship to close on a target and stay near it.
+USAGE: APPROACH <target> [WITHIN <km>]
+SEE ALSO: KEEP RANGE, ORBIT, GOTO, ENGAGE
+---
+Closes to the range and holds it as the target moves. Without WITHIN, the
+ship stops 1 km outside the distance collision avoidance keeps.
+
+The ship brakes on its positional thrusters, nose forward, so a stop from
+high speed takes a while. Like every order, at green alert it waits for
+ENGAGE.
+
+Example:
+  APPROACH contact:1 WITHIN 2
+
+Errors:
+  unknown_target, invalid_destination, in_transit: see ORBIT.

@@ -27,6 +27,9 @@ builder.Services.AddSingleton<OrderPipeline>();
 
 var app = builder.Build();
 
+// Load the in-game manual now, so a malformed page stops the server at start rather than at the first MAN.
+_ = GalMud.Server.Protocol.Manual.Pages;
+
 await SchemaMigrator.MigrateAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
 await TestUsers.SeedIfEnabledAsync(app.Configuration, app.Environment, app.Services.GetRequiredService<AccountStore>(),
     app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("GalMud.TestUsers"));

@@ -1,0 +1,11 @@
+NAME: HOLD
+SUMMARY: Order the ship to keep station where it is.
+USAGE: HOLD
+SEE ALSO: ALL STOP, GOTO, ENGAGE
+---
+Keeps station at the point where the order takes effect. If something pushes
+the ship off, it brakes on its thrusters and returns. Like every order, at
+green alert it waits for ENGAGE.
+
+Errors:
+  in_transit  The ship is in H-Space.

@@ -1,0 +1,28 @@
+NAME: GOTO
+SUMMARY: Order the ship to fly to a point and stay there.
+USAGE: GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z>
+SEE ALSO: WARPTO, HOLD, APPROACH, ENGAGE
+---
+Flies to a point in normal space and holds there. The point is fixed when you
+give the order, so a moving target is not followed (use APPROACH for that).
+Three ways to give the point:
+
+  GOTO <target> [R <km>]    Off a target, on your side of it: R km from its
+                            centre, or just clear of it without R.
+  GOTO B<deg> P<deg> R<km>  At a bearing, pitch and range from where you are
+                            now, against the system grid. Pitch -90 to 90.
+  GOTO <x> <y> <z>          At grid coordinates, in km.
+
+The ship slows on its positional thrusters to arrive without overshooting,
+so arrival is gentle and slow. For long distances, WARPTO is far faster.
+
+Examples:
+  GOTO 3 R 20
+  GOTO B045 P-10 R150
+  GOTO 1000 0 -250
+
+Errors:
+  invalid_arguments    Usage as above.
+  unknown_target       No such target in this system.
+  invalid_destination  The point is not a valid destination (no reason given).
+  in_transit           The ship is in H-Space.

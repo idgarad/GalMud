@@ -27,11 +27,13 @@ window{ id = "overview", title = "Overview",  kind = "text" }
 window{ id = "status",   title = "Status",    kind = "text" }
 window{ id = "channel1", title = "Channel 1", kind = "list" }
 window{ id = "contacts", title = "Contacts",  kind = "list" }
+window{ id = "manual",   title = "Manual",    kind = "text" }
 
 button{ label = "Where",  command = "WHERE" }
 button{ label = "List",   command = "LIST" }
 button{ label = "Scan",   command = "SCAN" }
 button{ label = "Course", command = "COURSE" }
+button{ label = "Manual", command = "MAN" }
 
 -- Navigation: the local grid, plotted and tabled, and the course.
 window{ id = "plot",   title = "Local grid (top-down, grid axes)", kind = "plot", view = "navigation" }
@@ -153,11 +155,33 @@ on("course", function(r)
   set_text("course", course_text(r))
 end)
 
+-- MAN: the list of commands, or one page.
+on("man", function(r)
+  if not r.ok then return end
+  if r.topics then
+    local lines = { "Commands (MAN <command> for the page):", "" }
+    for _, t in ipairs(r.topics) do
+      lines[#lines + 1] = string.format("  %-15s %s", t.name, t.summary)
+    end
+    set_text("manual", table.concat(lines, "\n"))
+    return
+  end
+  local title = r.name
+  if r.aliases and #r.aliases > 0 then title = title .. " (also " .. table.concat(r.aliases, ", ") .. ")" end
+  local text = title .. ": " .. r.summary .. "\n\nUsage: " .. r.usage .. "\n\n" .. r.text
+  if r.seeAlso and #r.seeAlso > 0 then text = text .. "\n\nSee also: " .. table.concat(r.seeAlso, ", ") end
+  set_text("manual", text)
+end)
+
 on("*", function(r)
   if r.ok then
     local text = "OK: " .. r.cmd
     if r.status == "pending" then
       text = text .. "  (pending - " .. table.concat(r.confirm, ", ") .. " to confirm)"
+    end
+    -- What the nav computer says about an order (e.g. adding the destination's radius to a warp range).
+    if r.messages then
+      for _, m in ipairs(r.messages) do text = text .. "\nNav: " .. m end
     end
     set_text("status", text)
   else

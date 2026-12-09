@@ -1,0 +1,14 @@
+NAME: ALL STOP
+SUMMARY: Order the ship to come to rest, braking on its positional thrusters.
+USAGE: ALL STOP
+SEE ALSO: EMERGENCY STOP, HOLD, ENGAGE
+---
+Brings the ship to rest and keeps it there. There is no speed to change while
+it is stopped, so SPEED is refused. The stop uses the positional thrusters only, nose kept where it
+is, so it is gentle but slow: from the tutorial hull's top speed, about ten
+minutes and 90 km. When you need to stop now, use EMERGENCY STOP.
+
+Like every order, at green alert it waits for ENGAGE.
+
+Errors:
+  in_transit  The ship is in H-Space.

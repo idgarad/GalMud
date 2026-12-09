@@ -1,0 +1,24 @@
+NAME: ORBIT
+SUMMARY: Order a powered coverage orbit around a target.
+USAGE: ORBIT <target> AT <km> [SPEED <m/s>]
+SEE ALSO: APPROACH, KEEP RANGE, SPEED, ENGAGE, COURSE
+---
+Closes to <km> from the target's centre and circles it. The orbit plane keeps
+turning, so over several orbits you pass over every side of the target, which
+is what surveying it needs.
+
+Without SPEED, the ship picks a comfortable speed for the radius. A small
+orbit cannot be flown fast: the speed is limited by what the drive can turn.
+If you ask for more, the reply notes it (orbit_speed_limited_by_acceleration).
+
+A target is an index from LIST or SCAN, an id you have been shown (contact:1)
+or a Channel 1 name; quote a name of several words ('Gate A'). Like every order, at green alert it waits for ENGAGE.
+
+Example:
+  ORBIT 1 AT 6
+
+Errors:
+  invalid_arguments    Usage as above.
+  unknown_target       No such target in this system.
+  invalid_destination  The radius is too close to the target (no reason given).
+  in_transit           The ship is in H-Space.

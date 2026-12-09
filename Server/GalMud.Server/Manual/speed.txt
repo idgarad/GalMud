@@ -1,0 +1,19 @@
+NAME: SPEED
+SUMMARY: Change the speed of the active order.
+USAGE: SPEED <m/s> [OVERRIDE]
+SEE ALSO: COURSE, ORBIT
+---
+Retunes the order the ship is flying without replacing it. Speeds above the
+hull's top speed are capped, unless you add OVERRIDE: then up to three times
+top speed is allowed, and the hull takes stress for as long as you exceed it.
+COURSE shows the stress.
+
+Like an order, at green alert the change waits for ENGAGE.
+
+Example:
+  SPEED 120
+
+Errors:
+  invalid_arguments  Usage as above.
+  no_active_order    No order is active, or it is a stop.
+  in_transit         The ship is in H-Space.

@@ -1,0 +1,20 @@
+NAME: REGISTER
+SUMMARY: Create an account, with its home system and tutorial ship.
+USAGE: REGISTER <name> <password>
+SEE ALSO: LOGON
+---
+Creates a new account. With it come your home system (a star, a planet, a
+moon, a station and two linked star gates) and a tutorial ship parked near a
+derelict that is broadcasting a distress beacon.
+
+  <name>      3 to 24 letters, digits, _ or -. Must not be taken.
+  <password>  8 to 128 characters.
+
+REGISTER does not log you on. Follow it with LOGON.
+
+Example:
+  REGISTER Kestrel correct-horse-battery
+
+Errors:
+  invalid_arguments  The name or password does not meet the rules above.
+  name_taken         Another account has that name.

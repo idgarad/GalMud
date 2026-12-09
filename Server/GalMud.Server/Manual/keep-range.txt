@@ -1,0 +1,14 @@
+NAME: KEEP RANGE
+SUMMARY: Order the ship to hold a set distance from a target, in or out.
+USAGE: KEEP RANGE <target> <km>
+SEE ALSO: APPROACH, ORBIT, ENGAGE
+---
+Moves to <km> from the target's centre, backing away if it is closer, and
+keeps that distance as the target moves. Like every order, at green alert it
+waits for ENGAGE.
+
+Example:
+  KEEP RANGE 2 50
+
+Errors:
+  unknown_target, invalid_destination, in_transit: see ORBIT.

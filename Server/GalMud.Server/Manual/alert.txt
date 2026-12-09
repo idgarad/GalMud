@@ -1,0 +1,16 @@
+NAME: ALERT
+SUMMARY: Show or set the ship's alert status.
+USAGE: ALERT [GREEN | YELLOW | RED]
+SEE ALSO: ENGAGE, EMERGENCY STOP
+---
+Without a word, reports the alert status. With one, sets it at once.
+
+  GREEN   Normal running. Orders wait for ENGAGE before the ship acts.
+  YELLOW  Orders take effect at once.
+  RED     Orders take effect at once.
+
+The ship raises green to yellow by itself when it starts a flip and burn.
+ALERT works even while the ship is in H-Space.
+
+Example:
+  ALERT RED

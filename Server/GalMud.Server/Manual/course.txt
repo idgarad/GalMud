@@ -1,0 +1,23 @@
+NAME: COURSE
+SUMMARY: The navigation report: order, phase, speed, warp and EX charges.
+USAGE: COURSE
+SEE ALSO: ENGAGE, SPEED, WARPTO, SUBSCRIBE
+---
+Reports what the helm is doing now:
+
+  alert        The alert status.
+  order        The active order, as you gave it.
+  pending      An order waiting for ENGAGE, and how long it has left.
+  phase        What the order is doing: approaching, orbiting, transit,
+               arrived, stopping, stopped, aligning, in_transit and so on.
+  speed, velocity and facing
+  cas          Whether collision avoidance is acting, and how many times it
+               has. It never says what it is avoiding: that is for your
+               sensors to find out.
+  flipAndBurn  Whether the ship is flipped and burning to stop.
+  hullStress   Stress from running above top speed.
+  warp         The warp under way: phase, spin-up left, whether the nose is
+               aligned, and the time to drop-out.
+  exCharges    Cool-EX charges ready, of the total, and when the next is.
+
+The nav feed (SUBSCRIBE NAV) pushes the same report five times a second.

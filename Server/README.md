@@ -64,7 +64,7 @@ Connect a WebSocket to `/ws`. Each text message is one command, and each command
 | `EMERGENCY STOP` | An order that takes effect at once at any alert (no `ENGAGE`). Comes to rest, flipping and burning the main drive if the thrusters are not enough. Reported as `emergency_stop`. |
 | `SPEED <m/s> [OVERRIDE]` | Changes the active order's speed. Above the hull's top speed it is capped unless `OVERRIDE` is given (up to 3 times top speed, with hull stress). |
 | `ENGAGE`, `ACCEPT`, `CONFIRM` | `status: "engaged"`, `order`. Carries out the pending order, from any of the player's connections. |
-| `WARPTO <target> [AT <km>]` | An order: an H-Space transit (see below). Drops out at the target's safe standoff, or `<km>` from its centre, on the side facing the ship. |
+| `WARPTO <target> [AT <km>]` | An order: an H-Space transit (see below). Drops out at the target's safe standoff, or `<km>` from its surface, on the side facing the ship. With `AT`, the reply's `notes` has `radius_added` and its `messages` says the nav computer added the radius. Every order reply carries `messages`: what the nav computer says about each note. |
 | `ALERT [GREEN\|YELLOW\|RED]` | `alert`. Without an argument, reports it. |
 | `COURSE` | `alert`, `order`, `pending` (`verb`, `order`, `expiresInS`), `phase`, `speedMs`, `velocityKmS`, `facing`, `cas` (`engaged`, `warnings`), `flipAndBurn`, `hullStress`, `warp` (null, or `destination`, `phase` (`aligning` or `in_transit`), `spinupLeftS`, `aligned`, `transitLeftS`), `exCharges` (`ready`, `total`, `nextReadyInS`). |
 | `SUBSCRIBE <feed>` | `feed`, `feeds` (all feeds this connection now receives). Starts pushes of the feed to this connection. |

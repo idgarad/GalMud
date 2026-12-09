@@ -1,0 +1,16 @@
+NAME: MAN
+SUMMARY: Read the manual: a list of commands, or the page for one.
+USAGE: MAN [<command>]
+SEE ALSO: LOGON
+---
+Without a command, lists every command with a line about each. With one,
+shows its page: what it does, how to use it, examples and the errors you may
+meet. Commands may be typed in any case, in full (MAN ALL STOP), by another
+name for the same thing (MAN CONFIRM), or by a beginning that only one
+command has (MAN KEEP). MAN works before you log on.
+
+Example:
+  MAN WARPTO
+
+Errors:
+  unknown_topic  No page by that name; the message names close matches.

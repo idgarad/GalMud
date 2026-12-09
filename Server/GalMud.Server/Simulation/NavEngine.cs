@@ -85,6 +85,7 @@ public static class NavEngine
                         $"Too close to warp: the arrival point is under {MinWarpKm:0} km away. Fly there instead.");
                 if (ReadyCharges(sys, ship) == 0 && NextChargeInS(sys, ship) is { } wait)
                     return PlanResult.Refused("no_ex_charge", $"No cool EX charge is ready. The next is ready in {Math.Ceiling(wait):0} s.", wait);
+                if (w.AtKm is not null) notes.Add("radius_added");
                 SpeedNotes(ship, w, notes);
                 return new PlanResult(true, notes);
             }
@@ -115,7 +116,7 @@ public static class NavEngine
                 (g.Point - b.PositionKm).Length >= b.RadiusKm + ship.Hull.CollisionRadiusKm + CasMarginKm),
             KeepRangeOrder k => TargetUsable(sys, ship, k.Target, k.RangeKm),
             OrbitOrder o => TargetUsable(sys, ship, o.Target, o.RadiusKm),
-            WarpOrder w => TargetUsable(sys, ship, w.Target, w.AtKm ?? DefaultStandoffKm(sys, ship, w.Target))
+            WarpOrder w => TargetUsable(sys, ship, w.Target, WarpRangeKm(sys, ship, w.Target, w.AtKm))
                 && sys.Bodies.All(b => (w.Point - b.PositionKm).Length >= b.RadiusKm + ship.Hull.CollisionRadiusKm + CasMarginKm),
             _ => false,
         };
@@ -163,14 +164,20 @@ public static class NavEngine
 
     /// <summary>
     /// Where a warp to <paramref name="target"/> drops out: on the line from the target toward the ship, at
-    /// <paramref name="atKm"/> from its centre or at the safe standoff. Null if the target is not in the system.
+    /// <paramref name="atKm"/> from its surface or at the safe standoff. Null if the target is not in the system.
     /// </summary>
     public static Vec3? WarpPoint(SystemState sys, ShipState ship, TargetRef target, double? atKm)
     {
         if (sys.PositionOf(target) is not { } t) return null;
-        var range = atKm ?? DefaultStandoffKm(sys, ship, target);
-        return t + (ship.PositionKm - t).Normalized(Vec3.UnitX) * range;
+        return t + (ship.PositionKm - t).Normalized(Vec3.UnitX) * WarpRangeKm(sys, ship, target, atKm);
     }
+
+    /// <summary>
+    /// A warp's drop-out distance from the target's centre. A range given with AT is from the object's surface,
+    /// so the nav computer adds the object's radius (project lead, 2026-12-09); the order notes it (radius_added).
+    /// </summary>
+    public static double WarpRangeKm(SystemState sys, ShipState ship, TargetRef target, double? atKm) =>
+        atKm is { } surface ? sys.RadiusOf(target) + surface : DefaultStandoffKm(sys, ship, target);
 
     /// <summary>How many cool-EX charges are ready now.</summary>
     public static int ReadyCharges(SystemState sys, ShipState ship) => ship.ExReadyAt.Count(t => t <= sys.Time + 1e-9);

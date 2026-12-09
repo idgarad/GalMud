@@ -1,0 +1,15 @@
+NAME: WHERE
+SUMMARY: Your ship's position fix and the nearest known objects.
+USAGE: WHERE
+SEE ALSO: LIST, SCAN, COURSE
+---
+Reports your own fix: the system, the reference frame, your position in km
+on the system grid, your velocity in km/s, and your state (undocked, docked).
+It also lists the 5 nearest objects on Channel 1 (Stellar Cartography), each
+with its range, bearing and pitch.
+
+Bearing and pitch are degrees measured against the system grid, not against
+your ship's nose.
+
+Errors:
+  not_logged_on  Log on first.
