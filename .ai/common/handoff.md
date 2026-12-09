@@ -31,3 +31,4 @@ Updated: 2026-12-09 (claude, after INC-010)
 - .ai/archive/claude/20261209T151542-inc007-emergency-flip.jsonl.gz covers INC-007 (email redacted; full transcript up to the archive point, overlapping the INC-006 archive).
 - .ai/archive/claude/20261209T165034-inc008-warpto.jsonl.gz covers INC-008, WARPTO, and the navigation-parity roadmap (email redacted; full transcript up to the archive point, overlapping the INC-007 archive).
 - .ai/archive/claude/20261209T170607-inc009-man.jsonl.gz covers INC-009 (MAN) and the WARPTO AT revision (email redacted; full transcript up to the archive point, overlapping the INC-008 archive).
+- .ai/archive/claude/20261209T173806-inc010-safe-radius.jsonl.gz covers INC-010 (safe-radius ranges, distance units) (email redacted; full transcript up to the archive point, overlapping the INC-009 archive).
