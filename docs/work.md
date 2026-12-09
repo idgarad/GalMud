@@ -30,6 +30,16 @@
   - After the desktop client was closed, two scans 15 s apart differed by 0.03° of bearing, against about 13° if the system had kept running. The server log showed it activating and freezing for each connection, with no errors.
   - The Test server and database were stopped afterwards; the data is kept. The owner's `galmud-dev` container was not touched. It had already exited 38 minutes before this run.
 
+**Revision: braking power (2026-12-09, at the project lead's request)**
+- What changed:
+  - `Data/Schema003.sql` adds `hulls.braking_m_s2`. The tutorial hull's value is 2.5 m/s², a placeholder (ASSUMPTION) at half its acceleration.
+  - `HullSpec.BrakingMs2` holds the value.
+  - `NavEngine`: thrust against the direction of travel is limited by braking power, and arrivals, ALL STOP and collision avoidance plan their stops with it.
+- T40's limit now follows from braking power. T42 checks the new column. T49 is new: it failed against the old engine.
+- **Mutation check:** with collision avoidance planning on acceleration instead of braking power, T49 failed. The ship came within 1 m of the other ship. The code was then restored.
+- **Final run:** 0 warnings. **Client 7 of 7 and server 49 of 49 passed** (`Reports/inc005b_net8.0_20261209141302.trx` and `…141317.trx`).
+- **Real host:** the Test database, kept at version 2, migrated to version 3 on startup. The hull read 5 m/s² acceleration and 2.5 m/s² braking. The saved orbit resumed. `ALERT RED` then `ALL STOP` engaged at once. The server log showed no errors.
+
 **Limitations**
 - Simulated time is checked only against itself: engine tests step the engine directly, and the real host was checked by polling, not timed against a clock.
 - Collision avoidance stops a ship in front of an obstacle dead ahead; it does not plan a way around it. Debris fields are excluded.
@@ -39,7 +49,7 @@
 **Outcome.** Ships move. A Warden can order the tutorial ship to orbit the derelict, approach, keep range, go somewhere, hold or stop. Orders pass through the XO and, at green alert, wait for confirmation. The server simulates active home systems at 20 ticks per second within each hull's stored limits, and collision avoidance never lets a ship hit anything. Status is read by polling `COURSE`.
 
 **Acceptance criteria**
-1. **Hull data:** a `hulls` table holds static performance per hull (top speed, acceleration, turn rate, collision radius, LIDAR complexity). The tutorial hull uses placeholder values (ASSUMPTION): 300 m/s, 5 m/s², 10°/s, 50 m, 10%.
+1. **Hull data:** a `hulls` table holds static performance per hull (top speed, acceleration, braking power, turn rate, collision radius, LIDAR complexity). The tutorial hull uses placeholder values (ASSUMPTION): 300 m/s, 5 m/s², 2.5 m/s² braking, 10°/s, 50 m, 10%. Braking power was added at the project lead's request on 2026-12-09: slowing down is limited by it, and every planned stop uses it.
 2. **Simulation:** fixed 20 ticks per second, in memory, for each system whose player is present. State is saved about once a second and when the system freezes. A home system freezes when its player has no connection, and resumes, orders included, when the player returns.
 3. **Orders:** `ORBIT <target> AT <km> [SPEED <m/s>]`, `APPROACH <target> [WITHIN <km>]`, `KEEP RANGE <target> <km>`, `GOTO <target> [R <km>]`, `GOTO B<deg> P<deg> R<km>`, `GOTO <x> <y> <z>` (grid, km), `HOLD`, `ALL STOP`, `SPEED <m/s> [OVERRIDE]`. A target is a `LIST`/`SCAN` index or a name.
 4. **Order pipeline**, in this order:
@@ -67,8 +77,9 @@
 | T37 | 3 | Engine: GOTO a point 5 km away, then HOLD after a push | Arrives within 10 m at under 1 m/s; HOLD returns to the anchor point |
 | T38 | 7 | Engine: GOTO a point whose straight path runs through another ship | Distance never below the collision bound; collision avoidance reported at least once |
 | T39 | 5 | Engine: SPEED 400 without and with OVERRIDE | Capped at 300 with no stress; with OVERRIDE reaches 400 and stress rises |
-| T40 | 3 | Engine: ALL STOP from 300 m/s | At rest within 70 s of simulated time |
+| T40 | 3 | Engine: ALL STOP from 300 m/s | At rest within the braking time plus 5 s (125 s for the tutorial hull) |
 | T41 | 4 | Plan: orbit inside the target's bound; GOTO into a body | Both refused as invalid destinations |
+| T49 | 1, 7 | Engine: braking power | Slows at braking power and speeds up at full acceleration; at top speed, 25 km short of a ship dead ahead, it still stops short; a GOTO arrives without overshooting |
 | T42 | 1 | Hull table | The tutorial hull has the placeholder values; every ship's hull exists |
 | T43 | 4, 8 | Green alert: ORBIT the beacon, wait, ENGAGE | Pending and not moving; after ENGAGE, engaged and moving; COURSE shows the orbit |
 | T44 | 4 | A second connection confirms; ACCEPT and CONFIRM; nothing pending | Accepted from either connection; `no_pending_order` when nothing waits |

@@ -56,7 +56,7 @@ public sealed class Inc005Tests : GameTestBase
         await using var conn = new NpgsqlConnection(Db.ConnectionString);
         await conn.OpenAsync();
         await using (var cmd = new NpgsqlCommand(
-            "SELECT top_speed_m_s, acceleration_m_s2, turn_rate_deg_s, collision_radius_km, lidar_complexity FROM hulls WHERE id = 'tutorial'", conn))
+            "SELECT top_speed_m_s, acceleration_m_s2, turn_rate_deg_s, collision_radius_km, lidar_complexity, braking_m_s2 FROM hulls WHERE id = 'tutorial'", conn))
         {
             await using var r = await cmd.ExecuteReaderAsync();
             Assert.True(await r.ReadAsync(), "no tutorial hull");
@@ -65,6 +65,7 @@ public sealed class Inc005Tests : GameTestBase
             Assert.Equal(10, r.GetDouble(2));
             Assert.Equal(0.05, r.GetDouble(3));
             Assert.Equal(0.10, r.GetDouble(4));
+            Assert.Equal(2.5, r.GetDouble(5));
         }
         Assert.Equal(0, await ScalarAsync("SELECT count(*) FROM ships s LEFT JOIN hulls h ON h.id = s.hull WHERE h.id IS NULL"));
     }

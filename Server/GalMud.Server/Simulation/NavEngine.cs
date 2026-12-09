@@ -11,8 +11,10 @@ public sealed record PlanResult(bool Valid, IReadOnlyList<string> Notes)
 /// <summary>
 /// The navigation engine (ADR 004). Pure functions over <see cref="SystemState"/>: no I/O, no clock, no locks.
 /// Each tick a ship works out the velocity its order wants, collision avoidance (Channel 0) limits it, and the
-/// hull's acceleration limits how fast the ship can get there. Ships are point masses; thrust is omnidirectional,
-/// and facing follows the motion at the hull's turn rate.
+/// hull limits how fast the ship can get there: thrust that cuts its speed is limited by braking power (the
+/// positional thrusters, firing against the direction of travel without turning the ship), and all other thrust
+/// by the main drive's acceleration. Every stop is planned with braking power. Ships are point masses, and facing
+/// follows the motion at the hull's turn rate.
 /// </summary>
 public static class NavEngine
 {
@@ -27,7 +29,7 @@ public static class NavEngine
     /// <summary>How long an unconfirmed order waits at green alert, in simulated seconds.</summary>
     public const double PendingLifetimeS = 60;
 
-    // Braking laws use this fraction of the hull's acceleration, so there is always thrust to spare.
+    // Braking laws use this fraction of the hull's braking power, so there is always some to spare.
     private const double BrakeFactor = 0.8;
     // Close in, speed falls off linearly (per second) instead of with the square root, so arrival does not chatter.
     private const double LinearGain = 0.5;
@@ -190,7 +192,7 @@ public static class NavEngine
 
         foreach (var ship in sys.Ships.Values)
         {
-            var dv = (desired[ship.Id] - ship.VelocityKmS).ClampLength(ship.Hull.AccelerationKmS2 * dt);
+            var dv = LimitThrust(ship, desired[ship.Id] - ship.VelocityKmS, dt);
             ship.VelocityKmS += dv;
 
             var top = ship.Hull.TopSpeedKmS;
@@ -204,6 +206,22 @@ public static class NavEngine
         }
     }
 
+    /// <summary>
+    /// The velocity change the hull can make this tick toward <paramref name="want"/>. The part against the
+    /// direction of travel is braking, limited by braking power; the rest is the main drive's.
+    /// </summary>
+    private static Vec3 LimitThrust(ShipState ship, Vec3 want, double dt)
+    {
+        var drive = ship.Hull.AccelerationKmS2 * dt;
+        var speed = ship.SpeedKmS;
+        if (speed < 1e-12) return want.ClampLength(drive);
+        var heading = ship.VelocityKmS / speed;
+        var along = Vec3.Dot(want, heading);
+        if (along >= 0) return want.ClampLength(drive);
+        var brake = heading * Math.Max(along, -ship.Hull.BrakingKmS2 * dt);
+        return brake + (want - heading * along).ClampLength(drive);
+    }
+
     // Ships with no order and no owner (derelicts) are unpowered: they drift and do not dodge.
     private static bool Powered(ShipState ship) => ship.Order is not null || ship.AccountId is not null;
 
@@ -211,7 +229,7 @@ public static class NavEngine
     {
         var order = ship.Order;
         if (order is null) return ship.VelocityKmS; // drifting
-        var a = ship.Hull.AccelerationKmS2;
+        var a = ship.Hull.BrakingKmS2; // every approach is planned to stop on braking power
         var s = EffectiveSpeedKmS(ship, order);
         switch (order)
         {
@@ -278,7 +296,7 @@ public static class NavEngine
     /// </summary>
     private static Vec3 AvoidCollisions(SystemState sys, ShipState ship, Vec3 want)
     {
-        var a = ship.Hull.AccelerationKmS2;
+        var a = ship.Hull.BrakingKmS2;
         var engaged = false;
 
         void Clamp(Vec3 at, Vec3 velocity, double radius)

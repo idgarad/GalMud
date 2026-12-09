@@ -63,10 +63,11 @@ Intent and premise: [product.md](product.md).
 - **Saving.** Changed ships are saved about once a second, on freezing, and on shutdown. The active order is saved as JSON, so it survives freezing and restarts. A pending order is not saved: it is meant to expire.
 - **Motion model.** A point mass with velocity, plus a facing direction.
   - Each tick, an order produces a desired velocity, capped at the ordered speed.
-  - The ship changes velocity towards it at no more than the hull's acceleration.
-  - Its facing turns towards its direction of travel at no more than the hull's turn rate. Thrust is assumed to work in any direction.
+  - The ship changes velocity towards it. The part of the change against its direction of travel is braking, limited by the hull's braking power (positional thrusters, no turn needed). The rest is limited by the main drive's acceleration, assumed to work in any direction.
+  - Every stop is planned with braking power: arrivals, ALL STOP and collision avoidance.
+  - Its facing turns towards its direction of travel at no more than the hull's turn rate.
   - Above top speed, hull stress grows in proportion to the excess.
-- **Collision avoidance.** Applied to the desired velocity after the order. Against every ship in the system (the Channel 0 data, which includes cloaked ships) and every body, it limits the closing speed to what the hull can still brake to a stop before the collision bound (the sum of radii plus 0.2 km). Speed along the side is kept, so the ship slides around an obstacle that is not dead ahead, and stops in front of one that is.
+- **Collision avoidance.** Applied to the desired velocity after the order. Against every ship in the system (the Channel 0 data, which includes cloaked ships) and every body, it limits the closing speed to what the hull's braking power can still stop before the collision bound (the sum of radii plus 0.2 km). Speed along the side is kept, so the ship slides around an obstacle that is not dead ahead, and stops in front of one that is.
 - **Concurrency.** One lock guards simulation state. Commands and the tick loop take it briefly. Database reads and writes happen outside it.
 
 **Alternatives.**

@@ -32,7 +32,7 @@ public sealed class SimStore
             """
             SELECT s.id, s.account_id, s.x_km, s.y_km, s.z_km, s.vx_km_s, s.vy_km_s, s.vz_km_s,
                    s.facing_x, s.facing_y, s.facing_z, s.alert, s.hull_stress, s.nav_order::text,
-                   h.id, h.name, h.top_speed_m_s, h.acceleration_m_s2, h.turn_rate_deg_s, h.collision_radius_km, h.lidar_complexity
+                   h.id, h.name, h.top_speed_m_s, h.acceleration_m_s2, h.braking_m_s2, h.turn_rate_deg_s, h.collision_radius_km, h.lidar_complexity
             FROM ships s JOIN hulls h ON h.id = s.hull
             WHERE s.system_id = $1
             """, conn))
@@ -42,7 +42,7 @@ public sealed class SimStore
             while (await r.ReadAsync(ct))
             {
                 var hull = new HullSpec(r.GetString(14), r.GetString(15), r.GetDouble(16), r.GetDouble(17),
-                    r.GetDouble(18), r.GetDouble(19), r.GetDouble(20));
+                    r.GetDouble(18), r.GetDouble(19), r.GetDouble(20), r.GetDouble(21));
                 var ship = new ShipState(r.GetInt64(0), r.IsDBNull(1) ? null : r.GetInt64(1), hull,
                     new Vec3(r.GetDouble(2), r.GetDouble(3), r.GetDouble(4)))
                 {
