@@ -1,6 +1,6 @@
 # Handoff
 
-Updated: 2026-12-09 (claude, after INC-009)
+Updated: 2026-12-09 (claude, after INC-010)
 
 ## State
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
@@ -16,7 +16,7 @@ Updated: 2026-12-09 (claude, after INC-009)
 - INC-007 (flip and burn only for collision avoidance or the new `EMERGENCY STOP`; ALL STOP and every other order brake on the thrusters) is VERIFIED and awaits the lead's acceptance. It also fixed an INC-005 defect: saved APPROACH orders could not be read back.
 - INC-008 (WARPTO: H-Space transit to an object; align, speed and spin-up; 3 cool-EX charges; GalaxyGen11 kinematics, no time scale in-system) is VERIFIED and awaits the lead's acceptance. It is the first step of the lead's goal of navigation parity with EVE Online; the candidate roadmap (bookmarks and ALIGN, docking, gates, routes) is at the top of docs/work.md. To try it: `-Cli 'ALERT RED', LIST, 'WARPTO <planet index>' -Wait 30`, and poll COURSE from a second session.
 - INC-009 (MAN, the in-game manual: one page per command in `Server/GalMud.Server/Manual/`; `GameSession.Verbs` is the single list of command words, and T68 fails if a command has no page) is VERIFIED and awaits acceptance. When adding a command, add its word to `Verbs` and a page. INC-008 was revised before acceptance: WARPTO `AT` is now from the object's surface, with a nav-computer message (`messages` on order replies).
-- Open question for the lead: should GOTO R, APPROACH WITHIN, KEEP RANGE and ORBIT AT also measure from the surface (today from the centre)?
+- INC-010 (every range is measured beyond the target's safe radius, with the nav message `safe_radius_added`; distance units `8m`, `1.5km`, `2au`; arrival judged to 1 m) is VERIFIED and awaits acceptance. It settles the earlier question about ranges from the surface, and replaces INC-008's `radius_added`. Orders keep the typed range in `NavOrder.GivenKm`, and replies give `centreKm`. In the Test environment, LIST indexes and ids are per session (run LIST first in the same `-Cli` call), and `beacon:1` is the stable id of the home beacon.
 - The lead's lore for FTL now lives in GalaxyGen11 docs (calibration.md, exotic-matter.md, coupling-system.md), which supersede the older CX-013 numbers.
 - Open piloting question, with today's behaviour kept until decided: should yellow alert drop back to green after a flip and burn (today it stays)? Candidate: an Emergency stop button in the default layout.
 - Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), views and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.

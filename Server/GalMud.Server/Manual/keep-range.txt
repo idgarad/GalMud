@@ -1,14 +1,21 @@
 NAME: KEEP RANGE
 SUMMARY: Order the ship to hold a set distance from a target, in or out.
-USAGE: KEEP RANGE <target> <km>
+USAGE: KEEP RANGE <target> <distance>
 SEE ALSO: APPROACH, ORBIT, ENGAGE
 ---
-Moves to <km> from the target's centre, backing away if it is closer, and
-keeps that distance as the target moves. Like every order, at green alert it
-waits for ENGAGE.
+Moves to <distance> beyond the target's safe radius, backing away if it is
+closer, and keeps that distance as the target moves. Like every order, at
+green alert it waits for ENGAGE.
+
+Ranges are measured from the target's safe radius: its size, your hull's
+size and collision avoidance's margin. The nav computer adds that radius to
+your distance and says so ("Adding safe radius of destination object..."),
+so any range you give is clear of the target, even 1 m. A distance takes a
+unit: 8m, 1.5km, 2au; a bare number is km. Arrival is judged to the metre.
 
 Example:
   KEEP RANGE 2 50
+  KEEP RANGE 2 8m
 
 Errors:
   unknown_target, invalid_destination, in_transit: see ORBIT.

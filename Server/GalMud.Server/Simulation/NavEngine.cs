@@ -34,8 +34,10 @@ public static class NavEngine
     public const double Dt = 1.0 / 20;
     /// <summary>Clearance collision avoidance keeps beyond the two collision radii.</summary>
     public const double CasMarginKm = 0.2;
-    /// <summary>How close counts as arrived at a point or range.</summary>
-    public const double ArriveToleranceKm = 0.01;
+    /// <summary>How close counts as arrived at a point or range: 1 m, for precision manoeuvres (INC-010).</summary>
+    public const double ArriveToleranceKm = 0.001;
+    /// <summary>How far beyond the safe radius an order stops when no range is given.</summary>
+    public const double DefaultClearanceKm = 1.0;
     /// <summary>OVERRIDE allows up to this multiple of the hull's top speed.</summary>
     public const double OverrideMaxFactor = 3;
     /// <summary>How long an unconfirmed order waits at green alert, in simulated seconds.</summary>
@@ -85,13 +87,14 @@ public static class NavEngine
                         $"Too close to warp: the arrival point is under {MinWarpKm:0} km away. Fly there instead.");
                 if (ReadyCharges(sys, ship) == 0 && NextChargeInS(sys, ship) is { } wait)
                     return PlanResult.Refused("no_ex_charge", $"No cool EX charge is ready. The next is ready in {Math.Ceiling(wait):0} s.", wait);
-                if (w.AtKm is not null) notes.Add("radius_added");
+                if (w.AtKm is not null) notes.Add("safe_radius_added");
                 SpeedNotes(ship, w, notes);
                 return new PlanResult(true, notes);
             }
 
             case ReplaceOrder r:
                 if (!Valid(sys, ship, r.Order)) return PlanResult.Invalid;
+                if (r.Order.GivenKm is not null) notes.Add("safe_radius_added");
                 SpeedNotes(ship, r.Order, notes);
                 return new PlanResult(true, notes);
 
@@ -158,13 +161,24 @@ public static class NavEngine
         return Math.Min(s, cap);
     }
 
-    /// <summary>How far off a target APPROACH and GOTO stop when no range is given: 1 km clear of collision avoidance.</summary>
+    /// <summary>
+    /// A target's safe radius: the distance between centres collision avoidance keeps (its radius, the ship's
+    /// collision radius and the margin). Every range a player gives is measured beyond it (INC-010).
+    /// </summary>
+    public static double SafeRadiusKm(SystemState sys, ShipState ship, TargetRef target) =>
+        sys.RadiusOf(target) + ship.Hull.CollisionRadiusKm + CasMarginKm;
+
+    /// <summary>A range given from the safe radius, as a distance between centres.</summary>
+    public static double FromSafeKm(SystemState sys, ShipState ship, TargetRef target, double givenKm) =>
+        SafeRadiusKm(sys, ship, target) + givenKm;
+
+    /// <summary>How far off a target APPROACH, GOTO and WARPTO stop when no range is given: 1 km beyond the safe radius.</summary>
     public static double DefaultStandoffKm(SystemState sys, ShipState ship, TargetRef target) =>
-        sys.RadiusOf(target) + ship.Hull.CollisionRadiusKm + CasMarginKm + 1.0;
+        FromSafeKm(sys, ship, target, DefaultClearanceKm);
 
     /// <summary>
     /// Where a warp to <paramref name="target"/> drops out: on the line from the target toward the ship, at
-    /// <paramref name="atKm"/> from its surface or at the safe standoff. Null if the target is not in the system.
+    /// <paramref name="atKm"/> beyond its safe radius or at the default standoff. Null if the target is not in the system.
     /// </summary>
     public static Vec3? WarpPoint(SystemState sys, ShipState ship, TargetRef target, double? atKm)
     {
@@ -173,11 +187,11 @@ public static class NavEngine
     }
 
     /// <summary>
-    /// A warp's drop-out distance from the target's centre. A range given with AT is from the object's surface,
-    /// so the nav computer adds the object's radius (project lead, 2026-12-09); the order notes it (radius_added).
+    /// A warp's drop-out distance from the target's centre. A range given with AT is from the object's safe radius,
+    /// so the nav computer adds it (project lead, 2026-12-09); the order notes it (safe_radius_added).
     /// </summary>
     public static double WarpRangeKm(SystemState sys, ShipState ship, TargetRef target, double? atKm) =>
-        atKm is { } surface ? sys.RadiusOf(target) + surface : DefaultStandoffKm(sys, ship, target);
+        atKm is { } given ? FromSafeKm(sys, ship, target, given) : DefaultStandoffKm(sys, ship, target);
 
     /// <summary>How many cool-EX charges are ready now.</summary>
     public static int ReadyCharges(SystemState sys, ShipState ship) => ship.ExReadyAt.Count(t => t <= sys.Time + 1e-9);

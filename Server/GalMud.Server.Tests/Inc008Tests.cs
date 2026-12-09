@@ -68,14 +68,12 @@ public sealed class Inc008Tests : GameTestBase
         Assert.Equal(2, ContactCount(before)); // the derelict and the second ship
 
         AssertError(await b.SendAsync($"WARPTO {beacon}"), "warp_too_short");
-        AssertError(await b.SendAsync($"WARPTO {planet} AT 0.1"), "invalid_destination"); // inside the collision margin
-
-        // AT is from the surface: the nav computer adds the planet's radius and says so. (The order waits at green,
+        // AT is from the safe radius (INC-010): the nav computer adds it and says so. (The order waits at green,
         // and the next order replaces it.)
         var surface = await b.SendAsync($"WARPTO {planet} AT 50");
         AssertOk(surface);
-        Assert.Contains("radius_added", surface.GetProperty("notes").EnumerateArray().Select(e => e.GetString()));
-        Assert.Contains("Adding radius of destination object to the distance to correct destination.",
+        Assert.Contains("safe_radius_added", surface.GetProperty("notes").EnumerateArray().Select(e => e.GetString()));
+        Assert.Contains("Adding safe radius of destination object to the distance to correct destination.",
             surface.GetProperty("messages").EnumerateArray().Select(e => e.GetString()));
         Assert.Equal(50, surface.GetProperty("order").GetProperty("atKm").GetDouble());
         AssertError(await b.SendAsync("WARPTO"), "invalid_arguments");

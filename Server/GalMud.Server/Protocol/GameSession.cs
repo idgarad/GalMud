@@ -274,32 +274,35 @@ public sealed class GameSession
             {
                 const string cmd = "orbit";
                 double? speed = null;
-                if (!(n is 4 or 6) || !Word(2, "AT") || !TryPositive(args[3], out var radius)
+                if (!(n is 4 or 6) || !Word(2, "AT") || !TryDistanceKm(args[3], out var radius)
                     || (n == 6 && (!Word(4, "SPEED") || !TryPositive(args[5], out var s) || (speed = s) is null)))
-                    return Reply.Error(cmd, "invalid_arguments", "Usage: ORBIT <target> AT <km> [SPEED <m/s>].");
+                    return Reply.Error(cmd, "invalid_arguments", "Usage: ORBIT <target> AT <distance> [SPEED <m/s>]. Distances: 8m, 1.5km, 2au; a bare number is km.");
                 if (await ResolveTargetAsync(args[1], ct) is not { } target) return UnknownTarget(cmd);
                 var seed = Random.Shared.Next();
-                return Submit(cmd, shipId, (sys, _) => sys.PositionOf(target) is null ? null
-                    : new ReplaceOrder(cmd, new OrbitOrder(target, radius, seed) { SpeedMs = speed }));
+                return Submit(cmd, shipId, (sys, ship) => sys.PositionOf(target) is null ? null
+                    : new ReplaceOrder(cmd, new OrbitOrder(target, NavEngine.FromSafeKm(sys, ship, target, radius), seed)
+                        { SpeedMs = speed, GivenKm = radius }));
             }
             case "APPROACH":
             {
                 const string cmd = "approach";
                 double? within = null;
-                if (!(n is 2 or 4) || (n == 4 && (!Word(2, "WITHIN") || !TryPositive(args[3], out var w) || (within = w) is null)))
-                    return Reply.Error(cmd, "invalid_arguments", "Usage: APPROACH <target> [WITHIN <km>].");
+                if (!(n is 2 or 4) || (n == 4 && (!Word(2, "WITHIN") || !TryDistanceKm(args[3], out var w) || (within = w) is null)))
+                    return Reply.Error(cmd, "invalid_arguments", "Usage: APPROACH <target> [WITHIN <distance>]. Distances: 8m, 1.5km, 2au; a bare number is km.");
                 if (await ResolveTargetAsync(args[1], ct) is not { } target) return UnknownTarget(cmd);
                 return Submit(cmd, shipId, (sys, ship) => sys.PositionOf(target) is null ? null
-                    : new ReplaceOrder(cmd, new KeepRangeOrder(target, within ?? NavEngine.DefaultStandoffKm(sys, ship, target), Approach: true)));
+                    : new ReplaceOrder(cmd, new KeepRangeOrder(target,
+                        NavEngine.FromSafeKm(sys, ship, target, within ?? NavEngine.DefaultClearanceKm), Approach: true) { GivenKm = within }));
             }
             case "KEEP":
             {
                 const string cmd = "keep range";
-                if (n != 4 || !Word(1, "RANGE") || !TryPositive(args[3], out var range))
-                    return Reply.Error(cmd, "invalid_arguments", "Usage: KEEP RANGE <target> <km>.");
+                if (n != 4 || !Word(1, "RANGE") || !TryDistanceKm(args[3], out var range))
+                    return Reply.Error(cmd, "invalid_arguments", "Usage: KEEP RANGE <target> <distance>. Distances: 8m, 1.5km, 2au; a bare number is km.");
                 if (await ResolveTargetAsync(args[2], ct) is not { } target) return UnknownTarget(cmd);
-                return Submit(cmd, shipId, (sys, _) => sys.PositionOf(target) is null ? null
-                    : new ReplaceOrder(cmd, new KeepRangeOrder(target, range, Approach: false)));
+                return Submit(cmd, shipId, (sys, ship) => sys.PositionOf(target) is null ? null
+                    : new ReplaceOrder(cmd, new KeepRangeOrder(target, NavEngine.FromSafeKm(sys, ship, target, range), Approach: false)
+                        { GivenKm = range }));
             }
             case "GOTO":
                 return await GotoAsync(shipId, args, ct);
@@ -319,8 +322,8 @@ public sealed class GameSession
             {
                 const string cmd = "warpto";
                 double? at = null;
-                if (!(n is 2 or 4) || (n == 4 && (!Word(2, "AT") || !TryPositive(args[3], out var km) || (at = km) is null)))
-                    return Reply.Error(cmd, "invalid_arguments", "Usage: WARPTO <target> [AT <km>].");
+                if (!(n is 2 or 4) || (n == 4 && (!Word(2, "AT") || !TryDistanceKm(args[3], out var km) || (at = km) is null)))
+                    return Reply.Error(cmd, "invalid_arguments", "Usage: WARPTO <target> [AT <distance>]. Distances: 8m, 1.5km, 2au; a bare number is km.");
                 if (await ResolveTargetAsync(args[1], ct) is not { } target) return UnknownTarget(cmd);
                 // The arrival point is fixed now, on the line from the target toward the ship.
                 return Submit(cmd, shipId, (sys, ship) => NavEngine.WarpPoint(sys, ship, target, at) is { } point
@@ -343,7 +346,7 @@ public sealed class GameSession
     private async Task<object> GotoAsync(long shipId, IReadOnlyList<string> args, CancellationToken ct)
     {
         const string cmd = "goto";
-        const string usage = "Usage: GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z> (grid, km).";
+        const string usage = "Usage: GOTO <target> [R <distance>] | GOTO B<deg> P<deg> R<distance> | GOTO <x> <y> <z> (grid, km). Distances: 8m, 1.5km, 2au; a bare number is km.";
         var n = args.Count;
 
         if (n == 4 && TryNumber(args[1], out var x) && TryNumber(args[2], out var y) && TryNumber(args[3], out var z))
@@ -353,9 +356,9 @@ public sealed class GameSession
         }
 
         if (n == 4 && TryPrefixed(args[1], 'B', out var b) && TryPrefixed(args[2], 'P', out var p)
-            && TryPrefixed(args[3], 'R', out var r))
+            && args[3].Length > 1 && char.ToUpperInvariant(args[3][0]) == 'R')
         {
-            if (r <= 0 || p is < -90 or > 90) return Reply.Error(cmd, "invalid_arguments", usage);
+            if (!TryDistanceKm(args[3][1..], out var r) || p is < -90 or > 90) return Reply.Error(cmd, "invalid_arguments", usage);
             var label = string.Join(' ', args.Skip(1)).ToUpperInvariant();
             return Submit(cmd, shipId, (_, ship) =>
                 new ReplaceOrder(cmd, new GotoOrder(ship.PositionKm + Vec3.FromBearingPitch(b, p) * r, label)));
@@ -363,15 +366,15 @@ public sealed class GameSession
 
         double? standoff = null;
         if (!(n is 2 or 4) || (n == 4 && (!args[2].Equals("R", StringComparison.OrdinalIgnoreCase)
-                                          || !TryPositive(args[3], out var sr) || (standoff = sr) is null)))
+                                          || !TryDistanceKm(args[3], out var sr) || (standoff = sr) is null)))
             return Reply.Error(cmd, "invalid_arguments", usage);
         if (await ResolveTargetAsync(args[1], ct) is not { } target) return UnknownTarget(cmd);
         return Submit(cmd, shipId, (sys, ship) =>
         {
             if (sys.PositionOf(target) is not { } at) return null;
-            var range = standoff ?? NavEngine.DefaultStandoffKm(sys, ship, target);
+            var range = NavEngine.FromSafeKm(sys, ship, target, standoff ?? NavEngine.DefaultClearanceKm);
             var point = at + (ship.PositionKm - at).Normalized(Vec3.UnitX) * range;
-            return new ReplaceOrder(cmd, new GotoOrder(point, target.Label));
+            return new ReplaceOrder(cmd, new GotoOrder(point, target.Label) { GivenKm = standoff });
         });
     }
 
@@ -399,7 +402,7 @@ public sealed class GameSession
     /// <summary>What the nav computer says about each note on an order, for players; notes stay as codes for scripts.</summary>
     private static IReadOnlyList<string> NavMessages(IReadOnlyList<string> notes) => notes.Select(n => n switch
     {
-        "radius_added" => "Adding radius of destination object to the distance to correct destination.",
+        "safe_radius_added" => "Adding safe radius of destination object to the distance to correct destination.",
         "speed_capped_at_top_speed" => "Speed capped at the hull's top speed. Add OVERRIDE to exceed it.",
         "speed_capped_at_override_limit" => "Speed capped at three times the hull's top speed.",
         "orbit_speed_limited_by_acceleration" => "Orbit speed limited to what the drive can turn at this radius.",
@@ -611,9 +614,10 @@ public sealed class GameSession
         var speedMs = NavEngine.EffectiveSpeedKmS(ship, order) * 1000;
         return order switch
         {
-            OrbitOrder o => new { type = o.Type, target = o.Target.Label, radiusKm = o.RadiusKm, speedMs, @override = o.Override },
-            KeepRangeOrder k => new { type = k.Type, target = k.Target.Label, rangeKm = k.RangeKm, speedMs, @override = k.Override },
-            GotoOrder g => new { type = g.Type, destination = g.Destination, km = g.Point.ToArray(), speedMs, @override = g.Override },
+            // Ranges as the player gave them (beyond the safe radius), and the distance between centres flown to.
+            OrbitOrder o => new { type = o.Type, target = o.Target.Label, radiusKm = o.GivenKm ?? o.RadiusKm, centreKm = o.RadiusKm, speedMs, @override = o.Override },
+            KeepRangeOrder k => new { type = k.Type, target = k.Target.Label, rangeKm = k.GivenKm ?? NavEngine.DefaultClearanceKm, centreKm = k.RangeKm, speedMs, @override = k.Override },
+            GotoOrder g => new { type = g.Type, destination = g.Destination, rangeKm = g.GivenKm, km = g.Point.ToArray(), speedMs, @override = g.Override },
             HoldOrder h => new { type = h.Type, km = h.Anchor?.ToArray() },
             WarpOrder w => new { type = w.Type, target = w.Target.Label, km = w.Point.ToArray(), atKm = w.AtKm, speedMs, @override = w.Override },
             _ => (object)new { type = order.Type },
@@ -658,6 +662,25 @@ public sealed class GameSession
         double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
 
     private static bool TryPositive(string s, out double value) => TryNumber(s, out value) && value > 0;
+
+    /// <summary>
+    /// A distance with an optional unit, in km (INC-010): <c>8m</c>, <c>1.5km</c>, <c>2au</c>; a bare number is km.
+    /// Must be positive and finite.
+    /// </summary>
+    public static bool TryDistanceKm(string s, out double km)
+    {
+        km = 0;
+        var lower = s.Trim().ToLowerInvariant();
+        var (number, scale) = lower.EndsWith("km", StringComparison.Ordinal) ? (lower[..^2], 1.0)
+            : lower.EndsWith("au", StringComparison.Ordinal) ? (lower[..^2], AuKm)
+            : lower.EndsWith('m') ? (lower[..^1], 0.001)
+            : (lower, 1.0);
+        if (number.Length == 0 || !char.IsAsciiDigit(number[^1]) || !TryNumber(number, out var value) || value <= 0) return false;
+        km = value * scale;
+        return double.IsFinite(km);
+    }
+
+    private const double AuKm = 149_597_870.7;
 
     private static bool TryPrefixed(string s, char prefix, out double value)
     {

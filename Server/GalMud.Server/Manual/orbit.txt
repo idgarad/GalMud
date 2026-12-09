@@ -1,11 +1,17 @@
 NAME: ORBIT
 SUMMARY: Order a powered coverage orbit around a target.
-USAGE: ORBIT <target> AT <km> [SPEED <m/s>]
+USAGE: ORBIT <target> AT <distance> [SPEED <m/s>]
 SEE ALSO: APPROACH, KEEP RANGE, SPEED, ENGAGE, COURSE
 ---
-Closes to <km> from the target's centre and circles it. The orbit plane keeps
+Closes to <distance> beyond the target's safe radius and circles it. The orbit plane keeps
 turning, so over several orbits you pass over every side of the target, which
 is what surveying it needs.
+
+Ranges are measured from the target's safe radius: its size, your hull's
+size and collision avoidance's margin. The nav computer adds that radius to
+your distance and says so ("Adding safe radius of destination object..."),
+so any range you give is clear of the target, even 1 m. A distance takes a
+unit: 8m, 1.5km, 2au; a bare number is km. Arrival is judged to the metre.
 
 Without SPEED, the ship picks a comfortable speed for the radius. A small
 orbit cannot be flown fast: the speed is limited by what the drive can turn.
@@ -16,9 +22,10 @@ or a Channel 1 name; quote a name of several words ('Gate A'). Like every order,
 
 Example:
   ORBIT 1 AT 6
+  ORBIT 1 AT 500m
 
 Errors:
   invalid_arguments    Usage as above.
   unknown_target       No such target in this system.
-  invalid_destination  The radius is too close to the target (no reason given).
+  invalid_destination  The destination is not valid (no reason given).
   in_transit           The ship is in H-Space.

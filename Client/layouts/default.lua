@@ -53,6 +53,9 @@ local function range(km)
   if km >= 1e6 then
     return string.format("%.3f AU", km / AU_KM)
   end
+  if km < 1 then
+    return string.format("%.0f m", km * 1000) -- precision manoeuvres are given in metres
+  end
   return string.format("%.1f km", km)
 end
 
@@ -64,9 +67,10 @@ local function describe_order(o)
   if o == nil then return "none" end
   local text = o.type
   if o.target then text = text .. " " .. o.target end
-  if o.radiusKm then text = text .. string.format(" at %.1f km", o.radiusKm) end
-  if o.rangeKm then text = text .. string.format(" range %.1f km", o.rangeKm) end
-  if o.atKm then text = text .. string.format(" at %.1f km", o.atKm) end
+  -- Ranges as given, beyond the target's safe radius (INC-010).
+  if o.radiusKm then text = text .. " at " .. range(o.radiusKm) end
+  if o.rangeKm then text = text .. " range " .. range(o.rangeKm) end
+  if o.atKm then text = text .. " at " .. range(o.atKm) end
   if o.destination then text = text .. " to " .. o.destination end
   if o.speedMs then text = text .. string.format(", %.0f m/s", o.speedMs) end
   if o.override then text = text .. " OVERRIDE" end

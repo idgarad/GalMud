@@ -10,6 +10,62 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 5. **Routes and autopilot:** a destination several warps or jumps away, flown automatically. This needs more than one system.
 6. **Later, with other systems:** warping a fleet (delegation), interdiction (the lore has no numbers yet), cloaking, propulsion modules, EX drag, and H-Space terrain (compression that varies along the route).
 
+## INC-010 · Ranges from the safe boundary, with distance units
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09:
+- "Yes we should take into account the 'safe' radius of an object. Some very precision manuvers might measure distances in meters so we can properly do a KEEP RANGE 8m works."
+- The lead chose ranges measured from the safe boundary over ranges from the surface.
+
+**Result (2026-12-09)**
+- **What was built:**
+  - `NavEngine.SafeRadiusKm` and `FromSafeKm`. GameSession converts each range to a distance between centres when it builds the order, and keeps the typed range on the order (`NavOrder.GivenKm`, saved with it).
+  - `Plan` adds `safe_radius_added` to any order with a given range, and WARPTO `AT` uses the same rule; `radius_added` is gone.
+  - Reports carry `centreKm` beside the range as given.
+  - `GameSession.TryDistanceKm` parses `m`, `km` and `au` suffixes.
+  - `ArriveToleranceKm` went from 0.01 to 0.001.
+  - Client: ranges under 1 km show in metres everywhere the layout shows a range.
+  - Five MAN pages and the server README were updated.
+- **Tests changed:**
+  - A range can no longer fall inside the safe radius, so three earlier refusals became impossible: T48's `ORBIT AT 0.01`, T65's `AT 0.1`, and T66's `AT 0.1`. T48 now gets `invalid_destination` from `GOTO 0 0 0` (the star's centre). T65 now checks that `AT 1m` is valid.
+  - T65, T66 and T67 now expect the new note and message, and T65 the safe radius in the drop-out distance.
+- **Mutation checks** (each file restored afterwards):
+  - Dropping the safe radius from `FromSafeKm` made T63, T65, T66, T71 and T73 fail.
+  - Parsing `m` as km made T72 (three cases) and T73 fail.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc010" --results-directory Reports`: **client 14 of 14 and server 87 of 87 passed.** Results files: `Reports/inc010_net8.0_20261209173617.trx` and `…173720.trx` (local, git-ignored).
+- **Real-host run** (Test environment, galmud-cli as TestUser1, red alert):
+  - `WARPTO beacon:1 AT 30m` from about 400,000 km dropped out with the nav message. The beacon was then 330 m away: 0.3 km safe radius + 30 m.
+  - `KEEP RANGE beacon:1 8m` reached `at_range` at 0.0 m/s. LIST then gave the beacon at 0.30800020 km, 0.2 mm from the target.
+  - The Test server and database were then stopped.
+- **Limitations:**
+  - Braking is on the thrusters, so a KEEP RANGE from kilometres out takes minutes. T73 starts 22 m from the range for that reason; T71 covers the long approach in the engine.
+  - Only a grid point (`GOTO <x> <y> <z>`) can now be inside a safe radius.
+  - The first COURSE after LOGON can show phase `idle` until the first tick. This was seen on the Test server but not investigated (this increment did not change phase reporting at load).
+  - The desktop client was not run; the course text was checked in tests and the CLI's output.
+
+**Outcome.** Every range a player gives is a clearance beyond what collision avoidance keeps, so any positive range is flyable, down to metres.
+
+**Acceptance criteria**
+1. **Safe radius.** An object's safe radius is its radius + the ship's collision radius + the collision margin (0.2 km), the distance collision avoidance keeps between centres. Every range is measured from it:
+   - WARPTO `AT`, GOTO `<target> R`, APPROACH `WITHIN`, KEEP RANGE, and ORBIT `AT`;
+   - the defaults are unchanged (1 km beyond the safe radius).
+2. **The nav computer says so.** Whenever a range is given, the order's `notes` has `safe_radius_added` (replacing INC-008's `radius_added`), and its `messages` has "Adding safe radius of destination object to the distance to correct destination." Reports show the range as given (`rangeKm`, `radiusKm`, `atKm`) and the resulting distance between centres (`centreKm`).
+3. **Units.** A distance may carry a unit: `8m`, `1.5km` or `2au`. A bare number is km, as before. Bad units, and zero or negative distances, give `invalid_arguments`. This applies to every distance above and to GOTO `R<dist>` with a bearing. Grid coordinates stay in km.
+4. **Metre precision.** Arrival tolerance (`arrived`, `at_range`) tightens from 10 m to 1 m. KEEP RANGE 8m on a stationary body holds within 1 m without collision avoidance acting.
+5. MAN pages and the README describe ranges and units. Earlier tests still pass, updated where they assumed ranges from the centre.
+
+**Excluded.** Units on speeds and grid coordinates. Changing the collision margin.
+
+**Stop condition.** All tests pass, `KEEP RANGE <beacon> 8m` behaves on the Test server, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T71 | 1, 4 | Engine: KEEP RANGE 8 m beyond a 50 m body's safe radius, from 20 km out | `at_range` within 600 s, then within 2 m for 60 s (1 m when reported); outside the safe radius; no collision-avoidance warnings |
+| T72 | 3 | Distance parsing | `8m`/`8M` = 0.008, `1.5km` = 1.5, `2au` = 2 AU in km, `5` = 5, `1e3m` = 1; empty, `m`, `km`, `0m`, `-8m`, `8mm`, `8 m`, `8pc`, `8e`, `NaN`, `Infinity` and overflowing values refused |
+| T73 | 1–4 | Server, ship placed 0.33 km from the beacon: KEEP RANGE 8m, ORBIT AT 1.5km, APPROACH WITHIN 500m, APPROACH, GOTO R 2km, GOTO B10 P0 R10m, seven malformed distances, then KEEP RANGE 8m engaged | Ranges as typed, `centreKm` = safe radius + range, the note and message on each given range and none on the default; malformed ones `invalid_arguments`; `at_range` within 90 s |
+| T74 | 2 | Client: nav feed with KEEP RANGE 8 m and ORBIT 1.5 km | Course window shows "range 8 m" and "at 1.5 km" |
+
 ## INC-009 · MAN: the in-game command manual
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("add a MAN command to get information on various commands with more detailed explanations so we can do things like MAN WARPTO").

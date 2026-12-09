@@ -28,6 +28,11 @@ public abstract record NavOrder
 {
     public double? SpeedMs { get; init; }
     public bool Override { get; init; }
+    /// <summary>
+    /// The range as the player gave it, measured from the target's safe radius (INC-010); null if none was given.
+    /// The order's own range fields hold the distance between centres the engine flies to.
+    /// </summary>
+    public double? GivenKm { get; init; }
 
     /// <summary>The report name of the order. Not saved: the JSON "type" is the discriminator.</summary>
     [JsonIgnore] public string Type => ReportName;

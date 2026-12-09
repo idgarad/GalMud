@@ -1,23 +1,32 @@
 NAME: GOTO
 SUMMARY: Order the ship to fly to a point and stay there.
-USAGE: GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z>
+USAGE: GOTO <target> [R <distance>] | GOTO B<deg> P<deg> R<distance> | GOTO <x> <y> <z>
 SEE ALSO: WARPTO, HOLD, APPROACH, ENGAGE
 ---
 Flies to a point in normal space and holds there. The point is fixed when you
 give the order, so a moving target is not followed (use APPROACH for that).
 Three ways to give the point:
 
-  GOTO <target> [R <km>]    Off a target, on your side of it: R km from its
-                            centre, or just clear of it without R.
-  GOTO B<deg> P<deg> R<km>  At a bearing, pitch and range from where you are
+  GOTO <target> [R <dist>]  Off a target, on your side of it: R beyond its
+                            safe radius, or 1 km beyond it without R.
+  GOTO B<deg> P<deg> R<dist>
+                            At a bearing, pitch and range from where you are
                             now, against the system grid. Pitch -90 to 90.
   GOTO <x> <y> <z>          At grid coordinates, in km.
 
 The ship slows on its positional thrusters to arrive without overshooting,
 so arrival is gentle and slow. For long distances, WARPTO is far faster.
 
+Ranges are measured from the target's safe radius: its size, your hull's
+size and collision avoidance's margin. The nav computer adds that radius to
+your distance and says so ("Adding safe radius of destination object..."),
+so any range you give is clear of the target, even 1 m. A distance takes a
+unit: 8m, 1.5km, 2au; a bare number is km. Arrival is judged to the metre.
+A grid point is used as given, so it can lie inside an object.
+
 Examples:
   GOTO 3 R 20
+  GOTO 3 R 50m
   GOTO B045 P-10 R150
   GOTO 1000 0 -250
 

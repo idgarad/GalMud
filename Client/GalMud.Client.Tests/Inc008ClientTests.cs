@@ -39,9 +39,9 @@ public sealed class Inc008ClientTests
         Assert.Empty(host.Dispatch("""
             {"cmd":"warpto","ok":true,"status":"pending","confirm":["ENGAGE","ACCEPT","CONFIRM"],"expiresInS":60,
              "order":{"type":"warp","target":"4","km":[1,2,3],"atKm":50,"speedMs":300,"override":false},
-             "notes":["radius_added"],"messages":["Adding radius of destination object to the distance to correct destination."]}
+             "notes":["safe_radius_added"],"messages":["Adding safe radius of destination object to the distance to correct destination."]}
             """));
-        Assert.Contains("Nav: Adding radius of destination object to the distance to correct destination.",
+        Assert.Contains("Nav: Adding safe radius of destination object to the distance to correct destination.",
             host.Windows.Single(w => w.Id == "status").Text);
 
         // After the drop-out there is no warp line.

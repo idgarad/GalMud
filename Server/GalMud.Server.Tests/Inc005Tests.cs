@@ -236,7 +236,8 @@ public sealed class Inc005Tests : GameTestBase
         AssertError(await client.SendAsync("ALERT BLUE"), "invalid_arguments");
         AssertError(await client.SendAsync("SPEED 100"), "no_active_order");
 
-        var reply = await client.SendAsync($"ORBIT {beacon} AT 0.01");
+        // Ranges are measured beyond the safe radius (INC-010), so only a grid point can lie inside one: the star's centre.
+        var reply = await client.SendAsync("GOTO 0 0 0");
         AssertError(reply, "invalid_destination");
         Assert.Equal("Not a valid navigation destination.", reply.GetProperty("error").GetProperty("message").GetString());
         Assert.Equal(JsonValueKind.Null, (await client.SendAsync("COURSE")).GetProperty("pending").ValueKind);

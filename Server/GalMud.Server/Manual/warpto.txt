@@ -1,6 +1,6 @@
 NAME: WARPTO
 SUMMARY: Warp (H-Space transit) to an object, dropping out near it.
-USAGE: WARPTO <target> [AT <km>]
+USAGE: WARPTO <target> [AT <distance>]
 SEE ALSO: GOTO, COURSE, ALERT, LIST
 ---
 Jumps through H-Space to an object anywhere in the system. Space is
@@ -17,11 +17,9 @@ The warp has three phases. COURSE and the Navigation view show each:
               then slows to drop out. The faster it was going when it entered,
               the shorter the trip: about 5 s to the planet from rest, a
               fraction of a second at full speed.
-  arrived     The ship drops out at rest at the object's safe distance, or
-              <km> from its surface with AT, on the side facing where you
-              started. It then keeps station there. With AT, the nav
-              computer adds the object's radius to your distance and says
-              so ("Adding radius of destination object...").
+  arrived     The ship drops out at rest 1 km beyond the object's safe
+              radius, or <distance> beyond it with AT, on the side facing
+              where you started. It then keeps station there.
 
 While in transit the ship is outside normal space: nothing can see it on a
 scan and collision avoidance ignores it, and it cannot take new orders until
@@ -30,6 +28,12 @@ it drops out. A new order while still aligning cancels the warp.
 Each jump uses one charge of cool EX. The ship carries 3, and each one is
 unusable for 180 s after its jump, so you can make up to three hops back to
 back. COURSE shows how many are ready.
+
+Ranges are measured from the target's safe radius: its size, your hull's
+size and collision avoidance's margin. The nav computer adds that radius to
+your distance and says so ("Adding safe radius of destination object..."),
+so any range you give is clear of the target, even 1 m. A distance takes a
+unit: 8m, 1.5km, 2au; a bare number is km. Arrival is judged to the metre.
 
 Warps shorter than 150 km are refused: fly there with GOTO or APPROACH.
 Like every order, at green alert it waits for ENGAGE.
@@ -42,8 +46,7 @@ Examples:
 Errors:
   invalid_arguments    Usage as above.
   unknown_target       No such target in this system.
-  invalid_destination  The drop-out point is not valid, e.g. too close to the
-                       surface (no reason given).
+  invalid_destination  The drop-out point is not valid (no reason given).
   warp_too_short       Under 150 km away.
   no_ex_charge         No cool EX charge is ready; readyInS says when one is.
   in_transit           The ship is already in H-Space.

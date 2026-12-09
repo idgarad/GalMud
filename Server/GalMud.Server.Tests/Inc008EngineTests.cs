@@ -164,19 +164,17 @@ public sealed class Inc008EngineTests
         near.PositionKm = new Vec3(400_000 - 6000 - 100, 0, 0);
         var tooShort = Order(sys2, near, Warp(sys2, near, 5));
         Assert.Equal("warp_too_short", tooShort.Code);
+        // AT is from the object's safe radius (INC-010): the nav computer adds it, and says so. Even 1 m is clear.
         var (sys3, ship3) = Scene();
-        var inside = Order(sys3, ship3, Warp(sys3, ship3, 5, atKm: 0.1)); // within the collision margin of the surface
-        Assert.False(inside.Valid);
-        Assert.Null(inside.Code); // invalid_destination: no reason given
-
-        // AT is from the object's surface: the nav computer adds its radius, and says so.
+        var close = Order(sys3, ship3, Warp(sys3, ship3, 5, atKm: 0.001));
+        Assert.True(close.Valid);
         var (sys3b, ship3b) = Scene();
         var surface = Warp(sys3b, ship3b, 5, atKm: 100);
-        Assert.Equal(6000 + 100, (surface.Point - new Vec3(400_000, 0, 0)).Length, 6);
+        Assert.Equal(6000 + Hull.CollisionRadiusKm + NavEngine.CasMarginKm + 100, (surface.Point - new Vec3(400_000, 0, 0)).Length, 6);
         var plan = Order(sys3b, ship3b, surface);
         Assert.True(plan.Valid);
-        Assert.Contains("radius_added", plan.Notes);
-        Assert.DoesNotContain("radius_added", NavEngine.Plan(sys3b, ship3b, new ReplaceOrder("warpto", Warp(sys3b, ship3b, 7))).Notes);
+        Assert.Contains("safe_radius_added", plan.Notes);
+        Assert.DoesNotContain("safe_radius_added", NavEngine.Plan(sys3b, ship3b, new ReplaceOrder("warpto", Warp(sys3b, ship3b, 7))).Notes);
 
         // A new order while aligning cancels the warp, and no charge is used.
         var (sys4, ship4) = Scene();

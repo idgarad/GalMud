@@ -196,6 +196,7 @@ Grounded in CX-017 (Navigation) and CX-013 (Conventional Space).
   - **Star gate jumps** (later) need no entry speed: for transit time, a gated ship counts as at full acceleration at once.
   - **Repeat jumps are limited by EX cooling.** In the GalaxyGen11 model the EX heats while it holds the field, and boiling limits a jump's length. For gameplay, a hull carries cool-EX charges, 3 for now, each with its own cooldown.
   - **A warp ends at the object's safe standoff,** or at a stated range from it, and is refused under 150 km (fly there instead).
+- **Ranges are measured beyond an object's safe radius** (project lead, 2026-12-09). The safe radius is the object's radius plus the ship's size plus the collision-avoidance margin. Every range a pilot gives is clear of the object, down to metres (`KEEP RANGE 8m`), and the nav computer says it added the safe radius. Distances may be given in m, km or AU.
 - **Alert status gates orders.** Unless the ship is at yellow or red alert, an order must be authorised with a confirming command (accept, engage or confirm) before it is carried out. At yellow or red alert, orders take effect at once.
 - **A home system freezes when its player is not present.**
 - **Every order from the Warden goes through the XO**, who delegates it to the other officers and crew. In the lore the XO is a check on the Warden: the XO and crew are not obliged to follow an illegal order. **This is the diegetic enforcement of server rules**, such as PvP only in permitted locations.
