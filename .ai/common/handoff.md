@@ -22,3 +22,4 @@ Updated: 2026-12-09 (claude, after INC-006)
 - .ai/archive/claude/20261209T132651-inc004-multiclient.jsonl.gz covers the launch scripts and INC-004 (email redacted; full transcript).
 - .ai/archive/claude/20261209T140717-inc005-piloting.jsonl.gz covers the piloting design and INC-005 (email redacted; full transcript up to the archive point, so the last exchanges of the session are not in it).
 - .ai/archive/claude/20261209T142429-inc005-accepted.jsonl.gz covers the braking, thrusters and flip-and-burn revisions and INC-005's acceptance (email redacted; full transcript, overlapping the previous archive).
+- .ai/archive/claude/20261209T145017-inc006-views.jsonl.gz covers INC-005's acceptance record, INC-003/004 acceptance and INC-006 (email redacted; full transcript up to the archive point).
