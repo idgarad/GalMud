@@ -21,13 +21,15 @@ Start the server first with `.\launchserver.ps1` (see Server/README.md). Then, f
 .\launchclient.ps1 -As TestUser1 -Run SCAN            # logged on as a built-in test user, then scanning
 .\launchclient.ps1 -As TestUser1 -Cli WHERE, SCAN     # run commands through galmud-cli and print the results
 .\launchclient.ps1 -Cli 'LOGON <name> <password>', WHERE
+.\launchclient.ps1 -As TestUser1 -View navigation          # open on the Navigation view
+.\launchclient.ps1 -As TestUser1 -Cli LIST -Wait 3         # also print what 3 seconds of feeds put in the windows
 .\launchclient.ps1 -Status                 # running desktop clients
 .\launchclient.ps1 -Stop                   # close every desktop client started from this repo
 ```
 
 Several desktop clients can run at once, including several as the same user. By hand: `dotnet run --project Client/GalMud.Client -- [--url ws://127.0.0.1:5200/ws] [--layout path\to\layout.lua] [--run "command"]...`; each `--run` command is sent, in order, once connected.
 
-The client connects on start. Type commands in the bottom box (Enter sends, Up/Down recalls), or use the macro buttons. The raw log on the right shows every command sent and every reply exactly as received. The one exception is that passwords in `REGISTER` and `LOGON` are shown as `********`, and the recall history keeps only the masked form.
+The client connects on start. It shows one tab per view: Command, Navigation, Tactical, Engineering and Operations hold the layout's windows and buttons, and Options holds the client's own settings (server, layout, the feeds subscribed, and whether feed pushes are shown in the raw log; by default they are counted, not shown). After a successful `LOGON` the client subscribes to the feeds the layout asks for. Type commands in the bottom box (Enter sends, Up/Down recalls), or use the macro buttons. The raw log on the right shows every command sent and every reply exactly as received. The one exception is that passwords in `REGISTER` and `LOGON` are shown as `********`, and the recall history keeps only the masked form.
 
 Command-line runner (each argument is one command; `-` reads commands from standard input):
 
@@ -39,7 +41,7 @@ Commands given as arguments, including passwords, are visible to other processes
 
 ## Layouts
 
-A layout is a Lua script that declares windows and macro buttons and turns replies into window content. The API is documented at the top of [layouts/default.lua](layouts/default.lua).
+A layout is a Lua script that declares views, windows and macro buttons and turns replies and feed pushes into window content. The API is documented at the top of [layouts/default.lua](layouts/default.lua): `view{id, feeds}` names the feeds a view needs, `window{..., view}` and `button{..., view}` place things in a view (`command` by default; the view ids are fixed), `on_feed` handles pushes, and `set_plot` draws a `plot` window (top-down, zoomed with the mouse wheel).
 
 - Layouts present data only. They cannot send commands; a macro button holds a fixed command.
 - They run sandboxed: `os`, `io`, `package`, `require`, `load`, `loadfile`, `dofile`, `debug`, `collectgarbage` and `luanet` are removed. Each call into a layout has a 1-second budget, after which it is stopped and the error shown in the log.

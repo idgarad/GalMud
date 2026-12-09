@@ -1,6 +1,7 @@
 using System.Net.WebSockets;
 using System.Text;
 using System.Text.Json;
+using System.Threading.Channels;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.AspNetCore.TestHost;
@@ -56,32 +57,102 @@ public sealed class GameServer : WebApplicationFactory<Program>
     }
 }
 
-/// <summary>One player connection. Sends a text command and returns the parsed JSON reply.</summary>
+/// <summary>
+/// One player connection. Sends a text command and returns the parsed JSON reply. A background reader
+/// separates replies (they always carry <c>cmd</c>) from pushed feed messages (they never do, ADR 005),
+/// which are queued for <see cref="NextFeedAsync"/>.
+/// </summary>
 public sealed class GameClient : IAsyncDisposable
 {
     private static readonly TimeSpan ReplyTimeout = TimeSpan.FromSeconds(10);
     private readonly WebSocket _socket;
+    private readonly Channel<JsonElement> _replies = Channel.CreateUnbounded<JsonElement>();
+    private readonly Channel<JsonElement> _feeds = Channel.CreateUnbounded<JsonElement>();
+    private readonly SemaphoreSlim _gate = new(1, 1);
+    private readonly Task _reader;
 
-    internal GameClient(WebSocket socket) => _socket = socket;
+    internal GameClient(WebSocket socket)
+    {
+        _socket = socket;
+        _reader = Task.Run(ReadLoopAsync);
+    }
 
-    /// <summary>Sends one command and waits (bounded) for exactly one reply.</summary>
-    /// <exception cref="TimeoutException">No complete reply within the timeout.</exception>
+    private async Task ReadLoopAsync()
+    {
+        var buffer = new byte[1024 * 1024];
+        try
+        {
+            while (true)
+            {
+                var total = 0;
+                WebSocketReceiveResult result;
+                do
+                {
+                    result = await _socket.ReceiveAsync(new ArraySegment<byte>(buffer, total, buffer.Length - total), CancellationToken.None);
+                    if (result.MessageType == WebSocketMessageType.Close) return;
+                    total += result.Count;
+                } while (!result.EndOfMessage);
+
+                using var doc = JsonDocument.Parse(buffer.AsMemory(0, total));
+                var message = doc.RootElement.Clone();
+                var target = message.TryGetProperty("cmd", out _) ? _replies : _feeds;
+                target.Writer.TryWrite(message);
+            }
+        }
+        catch (Exception ex) when (ex is WebSocketException or ObjectDisposedException or OperationCanceledException)
+        {
+        }
+        finally
+        {
+            _replies.Writer.TryComplete();
+            _feeds.Writer.TryComplete();
+        }
+    }
+
+    /// <summary>Sends one command and waits (bounded) for its reply. Feed messages in between are queued.</summary>
+    /// <exception cref="TimeoutException">No reply within the timeout.</exception>
     public async Task<JsonElement> SendAsync(string command)
     {
-        using var cts = new CancellationTokenSource(ReplyTimeout);
-        await _socket.SendAsync(Encoding.UTF8.GetBytes(command), WebSocketMessageType.Text, true, cts.Token);
-
-        var buffer = new byte[64 * 1024];
-        var total = 0;
-        WebSocketReceiveResult result;
-        do
+        await _gate.WaitAsync();
+        try
         {
-            result = await _socket.ReceiveAsync(new ArraySegment<byte>(buffer, total, buffer.Length - total), cts.Token);
-            total += result.Count;
-        } while (!result.EndOfMessage);
+            using var cts = new CancellationTokenSource(ReplyTimeout);
+            await _socket.SendAsync(Encoding.UTF8.GetBytes(command), WebSocketMessageType.Text, true, cts.Token);
+            try
+            {
+                return await _replies.Reader.ReadAsync(cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                throw new TimeoutException($"No reply to '{command}' within {ReplyTimeout.TotalSeconds} s.");
+            }
+        }
+        finally
+        {
+            _gate.Release();
+        }
+    }
 
-        using var doc = JsonDocument.Parse(buffer.AsMemory(0, total));
-        return doc.RootElement.Clone();
+    /// <summary>The next pushed feed message, or null if none arrives within <paramref name="timeout"/>.</summary>
+    public async Task<JsonElement?> NextFeedAsync(TimeSpan timeout)
+    {
+        using var cts = new CancellationTokenSource(timeout);
+        try
+        {
+            return await _feeds.Reader.ReadAsync(cts.Token);
+        }
+        catch (Exception ex) when (ex is OperationCanceledException or ChannelClosedException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Discards queued feed messages and returns how many there were.</summary>
+    public int DrainFeeds()
+    {
+        var n = 0;
+        while (_feeds.Reader.TryRead(out _)) n++;
+        return n;
     }
 
     /// <summary>Closes the session cleanly, as a disconnecting player would.</summary>
@@ -90,8 +161,10 @@ public sealed class GameClient : IAsyncDisposable
         if (_socket.State == WebSocketState.Open)
         {
             using var cts = new CancellationTokenSource(ReplyTimeout);
-            await _socket.CloseAsync(WebSocketCloseStatus.NormalClosure, "bye", cts.Token);
+            try { await _socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", cts.Token); }
+            catch (Exception ex) when (ex is WebSocketException or OperationCanceledException) { }
         }
+        await Task.WhenAny(_reader, Task.Delay(ReplyTimeout));
         _socket.Dispose();
     }
 }

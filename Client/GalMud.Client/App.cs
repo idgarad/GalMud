@@ -18,16 +18,17 @@ public sealed class App : Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var (url, layout, run) = ParseArgs(desktop.Args ?? Array.Empty<string>());
-            desktop.MainWindow = new MainWindow(url, layout, run);
+            var (url, layout, run, view) = ParseArgs(desktop.Args ?? Array.Empty<string>());
+            desktop.MainWindow = new MainWindow(url, layout, run, view);
         }
         base.OnFrameworkInitializationCompleted();
     }
 
-    // GalMud [--url ws://host:port/ws] [--layout file.lua] [--run "command"]...
-    // Each --run command is sent, in order, once the client has connected.
-    private static (Uri Url, string LayoutPath, IReadOnlyList<string> Run) ParseArgs(string[] args)
+    // GalMud [--url ws://host:port/ws] [--layout file.lua] [--view <id>] [--run "command"]...
+    // Each --run command is sent, in order, once the client has connected. --view picks the tab to open on.
+    private static (Uri Url, string LayoutPath, IReadOnlyList<string> Run, string? View) ParseArgs(string[] args)
     {
+        string? view = null;
         var url = GameConnection.DefaultUri;
         var layout = Path.Combine(AppContext.BaseDirectory, "layouts", "default.lua");
         var run = new List<string>();
@@ -38,8 +39,9 @@ public sealed class App : Application
                 case "--url" when Uri.TryCreate(args[i + 1], UriKind.Absolute, out var u): url = u; i++; break;
                 case "--layout": layout = args[++i]; break;
                 case "--run": run.Add(args[++i]); break;
+                case "--view": view = args[++i]; break;
             }
         }
-        return (url, layout, run);
+        return (url, layout, run, view);
     }
 }

@@ -9,13 +9,17 @@
 
   Development and Test servers have built-in test users TestUser1 to TestUser10 (Server/README.md).
   -As TestUserN logs the client on as one of them; -Run adds commands to send once connected.
+  -View opens the desktop client on one view (command, navigation, tactical, engineering, operations, options).
+  -Wait keeps galmud-cli connected that many seconds after its commands, so live feeds fill the windows.
 
 .EXAMPLE
   .\launchclient.ps1                                   # open a desktop client (Development server)
   .\launchclient.ps1 -Environment Test                 # ...connected to the Test server
   .\launchclient.ps1 -Layout .\my-layout.lua           # with another layout
   .\launchclient.ps1 -As TestUser1 -Run SCAN           # desktop client logged on as TestUser1, then scanning
+  .\launchclient.ps1 -As TestUser1 -View navigation    # a desktop client showing the Navigation view
   .\launchclient.ps1 -As TestUser1 -Cli WHERE, SCAN    # run commands through galmud-cli and print the results
+  .\launchclient.ps1 -As TestUser1 -Wait 3 -Cli COURSE # ...and keep listening to feeds for 3 s first
   .\launchclient.ps1 -Cli 'LOGON <name> <password>', WHERE
   .\launchclient.ps1 -Status                           # list running desktop clients
   .\launchclient.ps1 -Stop                             # close every desktop client started from this repo
@@ -30,7 +34,10 @@ param(
     [Parameter(ParameterSetName = 'Desktop')][Parameter(ParameterSetName = 'Cli')][string]$Layout,
     [Parameter(ParameterSetName = 'Desktop')][Parameter(ParameterSetName = 'Cli')]
     [ValidatePattern('^TestUser([1-9]|10)$')][string]$As,
-    [Parameter(ParameterSetName = 'Desktop')][string[]]$Run = @()
+    [Parameter(ParameterSetName = 'Desktop')][string[]]$Run = @(),
+    [Parameter(ParameterSetName = 'Desktop')]
+    [ValidateSet('command', 'navigation', 'tactical', 'engineering', 'operations', 'options')][string]$View,
+    [Parameter(ParameterSetName = 'Cli')][ValidateRange(0, 3600)][double]$Wait = 0
 )
 
 $ErrorActionPreference = 'Stop'
@@ -126,7 +133,9 @@ switch ($PSCmdlet.ParameterSetName) {
         $exe = Find-Output $CliProject 'galmud-cli.exe'
         # Windows PowerShell 5.1 treats a native command's stderr as an error under 'Stop'.
         $ErrorActionPreference = 'Continue'
-        & $exe @extraArgs @($startup + $Cli)
+        $waitArgs = @()
+        if ($Wait -gt 0) { $waitArgs = @('--wait', $Wait.ToString([Globalization.CultureInfo]::InvariantCulture)) }
+        & $exe @extraArgs @waitArgs @($startup + $Cli)
         exit $LASTEXITCODE
     }
 
@@ -136,6 +145,7 @@ switch ($PSCmdlet.ParameterSetName) {
         Invoke-Build $AppProject
         $exe = Find-Output $AppProject 'GalMud.exe'
         foreach ($command in $startup + $Run) { $extraArgs += @('--run', $command) }
+        if ($View) { $extraArgs += @('--view', $View) }
         # Start-Process joins arguments with spaces, so quote each one (paths and commands contain spaces).
         $quoted = $extraArgs | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }
         $proc = Start-Process $exe -ArgumentList $quoted -PassThru

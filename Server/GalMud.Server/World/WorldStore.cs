@@ -75,6 +75,25 @@ public sealed class WorldStore
     }
 
     /// <summary>
+    /// Every other ship in the system with its current position, for the GRID feed, which applies sensor
+    /// range itself on live positions.
+    /// </summary>
+    public async Task<IReadOnlyList<PassiveContact>> GetShipsAsync(long systemId, long observerShipId, CancellationToken ct = default)
+    {
+        await using var cmd = _db.CreateCommand("SELECT id, x_km, y_km, z_km FROM ships WHERE system_id = $1 AND id <> $2");
+        cmd.Parameters.AddWithValue(systemId);
+        cmd.Parameters.AddWithValue(observerShipId);
+        var list = new List<PassiveContact>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+        {
+            var id = r.GetInt64(0);
+            list.Add(new PassiveContact(id, PositionOf(id, new Vec3(r.GetDouble(1), r.GetDouble(2), r.GetDouble(3)))));
+        }
+        return list;
+    }
+
+    /// <summary>
     /// What Channel 1 carries in a system: every fixed body; every other ship with its transponder on
     /// (identified by name); and every ship broadcasting a distress beacon with its transponder off
     /// (kind <c>beacon</c>, no name, no hull). The observing ship is excluded.

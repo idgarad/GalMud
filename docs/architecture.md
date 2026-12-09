@@ -84,6 +84,31 @@ Intent and premise: [product.md](product.md).
 
 **Owner.** Idgarad Lyracant (project lead). **Status.** Decided under the INC-005 authorization, 2026-12-09.
 
+## ADR 005 · Pushed feeds on the game WebSocket
+
+**Context.** The views need live data: the ship's position as it moves, and ranges updating in real time (INC-006). Until now the protocol was one command, one reply, so a client could only poll.
+
+**Decision.**
+- **One connection.** A connection subscribes with `SUBSCRIBE <feed>` and stops with `UNSUBSCRIBE <feed>`. The server then pushes that feed's messages on the same WebSocket.
+- **Telling messages apart.** A push has a `feed` field and never a `cmd` field. A reply always has `cmd`.
+- **Ordering.** Replies stay strictly in order. Pushes may arrive between them, but never inside a reply. One send lock per connection serialises the two.
+- **Subscriptions are per connection.** That is the console model (LCI): a tablet showing Navigation does not receive what an Engineering console subscribes to.
+- **Rate.** Feeds push at 5 Hz (JUDGMENT: smooth enough for a plot, at a quarter of the tick rate). Each push is a snapshot of the simulation at that moment, not a diff, so a lost or late message needs no recovery.
+- **Feeds in INC-006.**
+  - `NAV`: the ship's own fix and the `COURSE` fields.
+  - `GRID`: Channel 1 objects and passive contacts with live geometry, labelled with the connection's own `LIST` and `SCAN` indexes. Object identities are re-read from the database every 5 s; positions come from the simulation on every push.
+  - Feeds will be tied to numbered channels and to view grants when grants are built. The channel-feed enforcement point checks every subscription.
+
+**Alternatives.**
+- **A second socket for feeds.** Rejected: twice the authentication, and nothing ties the two sockets to the same console.
+- **Diffs instead of snapshots.** Rejected for now: smaller, but needs sequencing and resync.
+
+**Consequences.**
+- A client must read messages continuously, not only after sending a command.
+- The reference client now reads in the background and hands pushes to Lua `on_feed` handlers.
+
+**Owner.** Idgarad Lyracant (project lead). **Status.** Decided under the INC-006 authorization, 2026-12-09.
+
 ## Home systems (decided in intent, design proposed)
 
 The decided behaviour is in product.md. Proposed (JUDGMENT): model the home system as a campaign of kind `home`, one per account, holding systems created from a fixed template instead of an imported territory. Season campaigns and the home campaign then share the same simulation, commands and test sites. Every gameplay feature must have a fixture in the home template, which makes the template the shared test environment.
@@ -99,21 +124,21 @@ Decided: a home system is simulated only while in use and is idle otherwise. It 
   - **Scan results:** passive or active, with uncertainty.
   - **Channel 0, Collision Detection:** server-internal. It feeds only the Collision Avoidance System and is never sent to any client.
 
-## Consoles, screens and delegation (decided in intent, design proposed)
+## Consoles, views and delegation (decided in intent, design proposed)
 
 The decided behaviour is in product.md under LCI, delegation and doctrine. Proposed (JUDGMENT):
 
 - **Session model.** An account is the principal and each device is authenticated separately. A connection is a console attached to a player session. A command's reply goes only to the console that sent it. Events go to every console subscribed to the channel they occur on.
-- **Protocol changes.** The server must be able to push messages that no command asked for, and each command needs an ID so its reply can be matched to it. INC-001 is strictly one command, one reply.
-- **Enforcement points (decided).** Authorisation is checked in exactly two places on the server: the **command interpreter**, which checks every command, whether from a console or a doctrine script, against the issuer's grants on the target ship; and the **channel feeds**, which check every subscription and delivery against the console's screen. Clients and layout scripts are never trusted.
-- **Layouts are stored on the server (decided).** A screen therefore bundles its layout, its channels and its permitted functions, and is granted as a unit. Layouts can be shared and collected into themes. Layout scripts run in the client and only present data, so they never pass an enforcement point.
-- **Screen as the unit of grant.** A screen is a server-side object that holds a set of channels and permitted functions. A grant is (screen, principal, expiry), and the owner can revoke it. The server checks every command against the issuer's grants on the **target ship**, never against the connection alone. A delegate acts on several ships, so commands must name or imply a target ship.
+- **Protocol changes.** The server pushes feed messages that no command asked for (ADR 005). Command IDs are not needed yet, because replies stay strictly in order on each connection. They return when one connection can have several commands in flight, for example doctrine scripts.
+- **Enforcement points (decided).** Authorisation is checked in exactly two places on the server: the **command interpreter**, which checks every command, whether from a console or a doctrine script, against the issuer's grants on the target ship; and the **channel feeds**, which check every subscription and delivery against the console's view. Clients and layout scripts are never trusted.
+- **Layouts are stored on the server (decided).** A view therefore bundles its layout, its channels and its permitted functions, and is granted as a unit. Layouts can be shared and collected into themes. Layout scripts run in the client and only present data, so they never pass an enforcement point.
+- **View as the unit of grant.** A view is a server-side object that holds a set of channels and permitted functions. A grant is (view, principal, expiry), and the owner can revoke it. The server checks every command against the issuer's grants on the **target ship**, never against the connection alone. A delegate acts on several ships, so commands must name or imply a target ship.
 - **Channel 0 can never be granted** or subscribed.
-- **Audit.** Every order records the principal and the screen that issued it, which disputes, fleets and mutiny will need.
-- **Shared indexes.** Object indexes from LIST should be shared by every console in a session, so a number called out on one screen means the same object on another. Today INC-001 keeps them per connection.
+- **Audit.** Every order records the principal and the view that issued it, which disputes, fleets and mutiny will need.
+- **Shared indexes.** Object indexes from LIST should be shared by every console in a session, so a number called out on one view means the same object on another. Today INC-001 keeps them per connection.
 - **Doctrine scripts (decided in intent).** A doctrine script is a sequence of ordinary game commands with Bash-like control flow (IF/THEN/ELSE, CASE/SWITCH). Proposed (JUDGMENT): GalMud has its own small interpreter for this language instead of embedding a general-purpose engine. The language can only issue game commands, so there is no file, OS or network access to remove. Each command a script issues passes through the command interpreter's normal authorisation check. Two risks remain:
   - **Runaway scripts.** Bound steps per tick, total run time and command rate, so that a loop or a flood cannot starve a command node.
-  - **Information leaks.** A condition must only read what the script's issuer could see through its grants and screens. **ASSERT (decided in intent)** handles this. Every value a script reads is declared up front with its channel, field and type. The interpreter checks the declarations against the issuer's channel access when the script starts. At run time, each value is fed only by the channel-feed enforcement point. Spoofed or hacked channel data flows into scripts like any other channel data, which is intended.
+  - **Information leaks.** A condition must only read what the script's issuer could see through its grants and views. **ASSERT (decided in intent)** handles this. Every value a script reads is declared up front with its channel, field and type. The interpreter checks the declarations against the issuer's channel access when the script starts. At run time, each value is fed only by the channel-feed enforcement point. Spoofed or hacked channel data flows into scripts like any other channel data, which is intended.
 
   The interpreter still needs a security review before any player script executes.
 

@@ -1,24 +1,49 @@
 -- GalMud default layout (reference client).
--- A layout only presents data: it declares windows and macro buttons, and turns server replies
--- (JSON, see Server/README.md) into window content. It cannot send commands or touch files.
+-- A layout only presents data: it fills the views with windows and macro buttons, and turns server replies
+-- and pushed feed messages (JSON, see Server/README.md) into window content. It cannot send commands or
+-- touch files. The client subscribes to the feeds the views declare once logged on.
 --
 -- API:
---   window{ id = "...", title = "...", kind = "text" | "list" }
---   button{ label = "...", command = "..." }
---   on("<cmd>", function(reply) ... end)   -- "*" receives every reply after its own handler
+--   view{ id = "...", feeds = { "nav", "grid" } }   -- views: command, navigation, tactical, engineering, operations
+--   window{ id = "...", title = "...", kind = "text" | "list" | "plot", view = "..." }   -- view defaults to command
+--   button{ label = "...", command = "...", view = "..." }
+--   on("<cmd>", function(reply) ... end)       -- "*" receives every reply after its own handler
+--   on_feed("<feed>", function(msg) ... end)   -- pushed feed messages
 --   set_text("<window id>", "text")
 --   set_items("<window id>", { "line 1", "line 2" })
---   print(value)                            -- writes to the client log
+--   set_plot("<window id>", { range_km = 100, points = { { x = 0, y = 0, label = "", style = "self" } } })
+--   print(value)                                -- writes to the client log
 -- JSON null arrives as nil, so a field the server sent as null is simply missing.
 
+-- Views and their feeds ------------------------------------------------------------------------------
+
+view{ id = "command",    feeds = { "nav" } }
+view{ id = "navigation", feeds = { "nav", "grid" } }
+-- Tactical, Engineering and Operations have no systems reporting yet.
+
+-- Command: a high-level overview of the ship.
 window{ id = "ship",     title = "Ship",      kind = "text" }
+window{ id = "overview", title = "Overview",  kind = "text" }
 window{ id = "status",   title = "Status",    kind = "text" }
 window{ id = "channel1", title = "Channel 1", kind = "list" }
 window{ id = "contacts", title = "Contacts",  kind = "list" }
 
-button{ label = "Where", command = "WHERE" }
-button{ label = "List",  command = "LIST" }
-button{ label = "Scan",  command = "SCAN" }
+button{ label = "Where",  command = "WHERE" }
+button{ label = "List",   command = "LIST" }
+button{ label = "Scan",   command = "SCAN" }
+button{ label = "Course", command = "COURSE" }
+
+-- Navigation: the local grid, plotted and tabled, and the course.
+window{ id = "plot",   title = "Local grid (top-down, grid axes)", kind = "plot", view = "navigation" }
+window{ id = "grid",   title = "Grid objects",                     kind = "list", view = "navigation" }
+window{ id = "course", title = "Course",                           kind = "text", view = "navigation" }
+
+button{ label = "Course",   command = "COURSE",   view = "navigation" }
+button{ label = "Hold",     command = "HOLD",     view = "navigation" }
+button{ label = "All stop", command = "ALL STOP", view = "navigation" }
+button{ label = "Engage",   command = "ENGAGE",   view = "navigation" }
+
+-- Formatting -----------------------------------------------------------------------------------------
 
 local AU_KM = 149597870.7
 
@@ -32,6 +57,38 @@ end
 local function heading(o)
   return string.format("B%05.1f P%+05.1f", o.bearing, o.pitch)
 end
+
+local function describe_order(o)
+  if o == nil then return "none" end
+  local text = o.type
+  if o.target then text = text .. " " .. o.target end
+  if o.radiusKm then text = text .. string.format(" at %.1f km", o.radiusKm) end
+  if o.rangeKm then text = text .. string.format(" range %.1f km", o.rangeKm) end
+  if o.destination then text = text .. " to " .. o.destination end
+  if o.speedMs then text = text .. string.format(", %.0f m/s", o.speedMs) end
+  if o.override then text = text .. " OVERRIDE" end
+  return text
+end
+
+-- Shared by the COURSE reply and the nav feed, which carry the same fields.
+local function course_text(c)
+  local lines = {
+    string.format("Alert:   %s", string.upper(c.alert)),
+    string.format("Order:   %s", describe_order(c.order)),
+    string.format("Phase:   %s", c.phase),
+    string.format("Speed:   %.1f m/s", c.speedMs),
+    string.format("Facing:  %+.2f %+.2f %+.2f", c.facing[1], c.facing[2], c.facing[3]),
+  }
+  if c.pending then
+    lines[#lines + 1] = string.format("Pending: %s (%s) - confirm within %.0f s", c.pending.verb, describe_order(c.pending.order), c.pending.expiresInS)
+  end
+  if c.flipAndBurn then lines[#lines + 1] = "FLIP AND BURN" end
+  if c.cas.engaged then lines[#lines + 1] = "COLLISION AVOIDANCE ACTIVE" end
+  lines[#lines + 1] = string.format("CAS warnings: %d   Hull stress: %.2f", c.cas.warnings, c.hullStress)
+  return table.concat(lines, "\n")
+end
+
+-- Replies --------------------------------------------------------------------------------------------
 
 on("logon", function(r)
   if not r.ok then return end
@@ -75,10 +132,42 @@ on("scan", function(r)
   set_items("contacts", lines)
 end)
 
+on("course", function(r)
+  if not r.ok then return end
+  set_text("course", course_text(r))
+end)
+
 on("*", function(r)
   if r.ok then
-    set_text("status", "OK: " .. r.cmd)
+    local text = "OK: " .. r.cmd
+    if r.status == "pending" then
+      text = text .. "  (pending - " .. table.concat(r.confirm, ", ") .. " to confirm)"
+    end
+    set_text("status", text)
   else
     set_text("status", string.format("%s failed: %s\n%s", r.cmd, r.error.code, r.error.message))
   end
+end)
+
+-- Feeds ----------------------------------------------------------------------------------------------
+
+on_feed("nav", function(m)
+  local text = course_text(m)
+  set_text("course", text)
+  set_text("overview", text)
+end)
+
+on_feed("grid", function(m)
+  local lines = {}
+  local points = { { x = 0, y = 0, label = "", style = "self" } }
+  for _, o in ipairs(m.objects) do
+    local name = o.name or (o.kind and "(unidentified)") or o.id
+    lines[#lines + 1] = string.format("%2d  %-8s %-18s %14s  %s  %+8.1f m/s",
+      o.index, o.kind or "contact", name, range(o.rangeKm), heading(o), o.closingMs)
+    if o.rangeKm <= m.rangeKm then
+      points[#points + 1] = { x = o.relKm[1], y = o.relKm[2], label = tostring(o.index), style = o.kind or "contact" }
+    end
+  end
+  set_items("grid", lines)
+  set_plot("plot", { range_km = m.rangeKm, points = points })
 end)

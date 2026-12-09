@@ -65,6 +65,15 @@ Connect a WebSocket to `/ws`. Each text message is one command, and each command
 | `ENGAGE`, `ACCEPT`, `CONFIRM` | `status: "engaged"`, `order`. Carries out the pending order, from any of the player's connections. |
 | `ALERT [GREEN\|YELLOW\|RED]` | `alert`. Without an argument, reports it. |
 | `COURSE` | `alert`, `order`, `pending` (`verb`, `order`, `expiresInS`), `phase`, `speedMs`, `velocityKmS`, `facing`, `cas` (`engaged`, `warnings`), `flipAndBurn`, `hullStress`. |
+| `SUBSCRIBE <feed>` | `feed`, `feeds` (all feeds this connection now receives). Starts pushes of the feed to this connection. |
+| `UNSUBSCRIBE <feed>` | `feed`, `feeds`. Stops them. |
+
+**Feeds** ([ADR 005](../docs/architecture.md)) are pushed to a connection that subscribed, 5 times a second, between replies. A push has `feed` and never `cmd`; that is how a client tells it from a reply. Replies still come one per command, in order. Subscriptions belong to the connection and end with it.
+
+| Feed | Each push carries |
+|---|---|
+| `nav` | `time` (simulated seconds), `km` (own grid position), and the `COURSE` fields. Sent only while logged on with an active ship. |
+| `grid` | `objects`: every Channel 1 object and every passive contact within sensor range, as `LIST` and `SCAN` give them, each with `relKm` (`[x, y, z]` from the ship) and `closingMs` (positive when closing). |
 
 Each object has these fields: `index` (a short reference, stable for the session), `id`, `source` (`ch1`), `kind`, `name` (`null` if unknown), `rangeKm`, `bearing` and `pitch` (degrees, measured against the system grid).
 
@@ -76,4 +85,4 @@ A target is an `index` from `LIST` or `SCAN`, an `id` the session has been shown
 
 The simulation runs while a player is connected to the system, and freezes when the last connection closes.
 
-An error looks like `{"cmd": "...", "ok": false, "error": {"code": "...", "message": "..."}}`. The codes are `invalid_arguments`, `name_taken`, `logon_failed`, `ship_not_available`, `not_logged_on`, `channel_restricted`, `unknown_channel`, `unknown_command`, and for orders `unknown_target`, `not_permitted`, `order_refused` (the XO gives its reason), `invalid_destination` (no reason is given), `no_pending_order`, `no_active_order` and `ship_not_active`.
+An error looks like `{"cmd": "...", "ok": false, "error": {"code": "...", "message": "..."}}`. The codes are `invalid_arguments`, `name_taken`, `logon_failed`, `ship_not_available`, `not_logged_on`, `channel_restricted`, `unknown_channel`, `unknown_command`, `unknown_feed`, and for orders `unknown_target`, `not_permitted`, `order_refused` (the XO gives its reason), `invalid_destination` (no reason is given), `no_pending_order`, `no_active_order` and `ship_not_active`.

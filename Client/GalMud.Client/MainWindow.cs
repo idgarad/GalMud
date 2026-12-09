@@ -13,9 +13,10 @@ using GalMud.Client.Core;
 namespace GalMud.Client;
 
 /// <summary>
-/// The reference client's window. It holds no game logic: it shows the session's raw log, renders the
-/// layout's windows and buttons, and passes typed commands and button presses to <see cref="ClientSession"/>.
-/// The raw log is drawn by this class, not by Lua, so it works even when the layout fails to load.
+/// The reference client's window. It holds no game logic: it shows one tab per view with the layout's windows
+/// and buttons for that view, an Options tab for client settings, and the session's raw log, and passes typed
+/// commands and button presses to <see cref="ClientSession"/>. The raw log is drawn by this class, not by Lua,
+/// so it works even when the layout fails to load.
 /// </summary>
 public sealed class MainWindow : Window
 {
@@ -28,13 +29,21 @@ public sealed class MainWindow : Window
     private readonly TextBox _command = new() { PlaceholderText = "Command, e.g. LOGON <name> <password>   (Enter sends, Up/Down recalls)", FontFamily = Mono };
     private readonly ObservableCollection<Control> _logLines = new();
     private readonly ListBox _log = new() { FontFamily = Mono, FontSize = 12 };
+    private readonly CheckBox _showFeeds = new() { Content = "Show feed messages in the raw log (several a second)" };
+    private readonly TabControl _tabs = new() { Margin = new Thickness(8, 0, 4, 0) };
+    private readonly string _layoutPath;
+    private readonly string? _initialView;
+    private const int MaxLogLines = 3000;
     private readonly List<string> _history = new();
     private int _historyIndex;
     private bool _busy;
 
     /// <param name="startupCommands">Sent in order once connected (for scripted and multi-client testing).</param>
-    public MainWindow(Uri url, string layoutPath, IReadOnlyList<string> startupCommands)
+    /// <param name="initialView">The view to open on, so one device can show one station.</param>
+    public MainWindow(Uri url, string layoutPath, IReadOnlyList<string> startupCommands, string? initialView = null)
     {
+        _layoutPath = layoutPath;
+        _initialView = initialView;
         Title = "GalMud reference client";
         Width = 1400;
         Height = 850;
@@ -85,9 +94,6 @@ public sealed class MainWindow : Window
     private Control BuildLayout()
     {
         var top = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Margin = new Thickness(8) };
-        top.Children.Add(new TextBlock { Text = "Server", VerticalAlignment = VerticalAlignment.Center });
-        top.Children.Add(_url);
-        top.Children.Add(_connect);
         top.Children.Add(_connection);
 
         var send = new Button { Content = "Send" };
@@ -97,8 +103,48 @@ public sealed class MainWindow : Window
         commandRow.Children.Add(send);
         commandRow.Children.Add(_command);
 
-        var macros = new WrapPanel { Margin = new Thickness(8, 0) };
-        foreach (var button in _session.Layout.Buttons)
+        var tabs = new List<TabItem>();
+        foreach (var view in _session.Layout.Views) tabs.Add(new TabItem { Header = view.Title, Content = BuildView(view), Tag = view.Id });
+        tabs.Add(new TabItem { Header = "Options", Content = BuildOptions(), Tag = "options" });
+        _tabs.ItemsSource = tabs;
+        _tabs.SelectedItem = tabs.FirstOrDefault(t => string.Equals((string)t.Tag!, _initialView, StringComparison.OrdinalIgnoreCase)) ?? tabs[0];
+
+        var logPanel = Panel("Raw log (every command sent and reply received)", _log);
+        logPanel.Margin = new Thickness(4, 0, 8, 0);
+
+        var centre = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,5,2*") };
+        Grid.SetColumn(_tabs, 0);
+        var splitter = new GridSplitter { ResizeDirection = GridResizeDirection.Columns };
+        Grid.SetColumn(splitter, 1);
+        Grid.SetColumn(logPanel, 2);
+        centre.Children.Add(_tabs);
+        centre.Children.Add(splitter);
+        centre.Children.Add(logPanel);
+
+        var root = new DockPanel();
+        DockPanel.SetDock(top, Dock.Top);
+        DockPanel.SetDock(commandRow, Dock.Bottom);
+        root.Children.Add(top);
+        root.Children.Add(commandRow);
+        root.Children.Add(centre);
+        return root;
+    }
+
+    /// <summary>One view's tab: its macro buttons above its windows.</summary>
+    private Control BuildView(LayoutView view)
+    {
+        var buttons = _session.Layout.Buttons.Where(b => b.View == view.Id).ToList();
+        var windows = _session.Layout.Windows.Where(w => w.View == view.Id).ToList();
+        if (buttons.Count == 0 && windows.Count == 0)
+            return new TextBlock
+            {
+                Text = $"No systems report to the {view.Title} view yet.",
+                Margin = new Thickness(12),
+                Foreground = Brushes.Gray,
+            };
+
+        var macros = new WrapPanel { Margin = new Thickness(0, 6, 0, 6) };
+        foreach (var button in buttons)
         {
             var b = new Button { Content = button.Label, Margin = new Thickness(0, 0, 6, 0) };
             ToolTip.SetTip(b, button.Command);
@@ -106,39 +152,49 @@ public sealed class MainWindow : Window
             macros.Children.Add(b);
         }
 
-        var bottom = new StackPanel();
-        bottom.Children.Add(macros);
-        bottom.Children.Add(commandRow);
+        var grid = new UniformGrid { Columns = windows.Count == 1 ? 1 : 2 };
+        foreach (var w in windows) grid.Children.Add(BuildWindow(w));
 
-        var windows = new UniformGrid { Columns = 2, Margin = new Thickness(8, 0, 4, 0) };
-        foreach (var w in _session.Layout.Windows) windows.Children.Add(BuildWindow(w));
+        var dock = new DockPanel();
+        DockPanel.SetDock(macros, Dock.Top);
+        dock.Children.Add(macros);
+        dock.Children.Add(grid);
+        return dock;
+    }
 
-        var logPanel = Panel("Raw log (every command sent and reply received)", _log);
-        logPanel.Margin = new Thickness(4, 0, 8, 0);
+    /// <summary>Client settings. Not part of the ship, so never a view and never granted.</summary>
+    private Control BuildOptions()
+    {
+        var server = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
+        server.Children.Add(new TextBlock { Text = "Server", VerticalAlignment = VerticalAlignment.Center });
+        server.Children.Add(_url);
+        server.Children.Add(_connect);
 
-        var centre = new Grid { ColumnDefinitions = new ColumnDefinitions("3*,5,2*") };
-        Grid.SetColumn(windows, 0);
-        var splitter = new GridSplitter { ResizeDirection = GridResizeDirection.Columns };
-        Grid.SetColumn(splitter, 1);
-        Grid.SetColumn(logPanel, 2);
-        centre.Children.Add(windows);
-        centre.Children.Add(splitter);
-        centre.Children.Add(logPanel);
-
-        var root = new DockPanel();
-        DockPanel.SetDock(top, Dock.Top);
-        DockPanel.SetDock(bottom, Dock.Bottom);
-        root.Children.Add(top);
-        root.Children.Add(bottom);
-        root.Children.Add(centre);
-        return root;
+        var panel = new StackPanel { Spacing = 12, Margin = new Thickness(12) };
+        panel.Children.Add(new TextBlock { Text = "Client options (not part of the ship)", FontWeight = FontWeight.SemiBold });
+        panel.Children.Add(server);
+        panel.Children.Add(new SelectableTextBlock { Text = "Layout: " + _layoutPath, FontFamily = Mono });
+        panel.Children.Add(new SelectableTextBlock
+        {
+            Text = "Feeds the layout subscribes to after logon: " +
+                   (_session.Layout.Feeds.Count == 0 ? "none" : string.Join(", ", _session.Layout.Feeds)),
+            FontFamily = Mono,
+        });
+        panel.Children.Add(_showFeeds);
+        return panel;
     }
 
     /// <summary>Renders one layout window and keeps it in step with the model.</summary>
     private static Control BuildWindow(LayoutWindow window)
     {
         Control body;
-        if (window.Kind == WindowKind.Text)
+        if (window.Kind == WindowKind.Plot)
+        {
+            var plot = new PlotControl { Data = window.Plot };
+            window.Changed += w => Dispatcher.UIThread.Post(() => plot.Data = w.Plot);
+            body = plot;
+        }
+        else if (window.Kind == WindowKind.Text)
         {
             var text = new SelectableTextBlock { FontFamily = Mono, TextWrapping = TextWrapping.Wrap, Text = window.Text };
             window.Changed += w => Dispatcher.UIThread.Post(() => text.Text = w.Text);
@@ -181,10 +237,12 @@ public sealed class MainWindow : Window
 
     private void AppendLog(LogEntry entry)
     {
+        if (entry.Kind == LogKind.Feed && _showFeeds.IsChecked != true) return;
         var (prefix, brush) = entry.Kind switch
         {
             LogKind.Sent => ("> ", Brushes.LightSkyBlue),
             LogKind.Received => ("< ", Brushes.LightGreen),
+            LogKind.Feed => ("~ ", Brushes.Gray),
             _ => ("! ", Brushes.Khaki),
         };
         var line = new SelectableTextBlock
@@ -194,6 +252,7 @@ public sealed class MainWindow : Window
             TextWrapping = TextWrapping.Wrap,
         };
         _logLines.Add(line);
+        while (_logLines.Count > MaxLogLines) _logLines.RemoveAt(0);
         _log.ScrollIntoView(line);
         UpdateConnectionState();
     }

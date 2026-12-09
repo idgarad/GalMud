@@ -1,5 +1,87 @@
 # Work authority
 
+## INC-006 · Views and live feeds
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09.
+- The lead asked for the client to be broken into views, with streaming data, and chose:
+  - views are the renamed "screens";
+  - the Navigation grid covers the local area around the ship;
+  - it is shown as a plot and a table.
+- This replaces the earlier INC-006 plan (pushed reports, command IDs, Navigation window). Command IDs are not needed yet (ADR 005).
+
+**Result (2026-12-09)**
+- **Before implementation:** server T50–T53 failed with `unknown_command` (no SUBSCRIBE); the client tests T54–T57 did not compile (24 errors, the API did not exist yet).
+- **Mutation checks:** each was caught by a failing test and then reverted.
+  - Auto-subscribe after LOGON disabled: T56 failed.
+  - Pushes treated as replies: T55 failed.
+- **Defect found in INC-005 and fixed here.** On the real host, an `ORBIT` approach set off collision avoidance (CAS warnings while closing on the orbit), because the inward approach was not paced by the thruster braking law. The radial approach is now `min((d−r)·0.1, braking speed)`. T35 now also asserts that an orbit approach gives no CAS warnings.
+- **T29 adjusted:** the client end-to-end test now expects the two `SUBSCRIBE` commands the default layout sends after `LOGON`.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc006" --results-directory Reports`: **client 11 of 11 and server 54 of 54 passed.** Results files: `Reports/inc006_net8.0_20261209144903.trx` and `…144929.trx` (local, git-ignored).
+- **Real-host run** (Test environment, two desktop clients as TestUser1):
+  - One client opened on `-View navigation`, ran `ALERT RED`, `LIST` and `ORBIT 1 AT 6`. The plot showed the ship and the beacon/contact, and the grid table and the course updated live: approaching at 122 m/s, CAS warnings 0.
+  - The other opened on Command, ran `LIST` and `SCAN`. Its overview updated from the nav feed.
+  - Screenshots: `Reports/inc006_navigation_view.png` and `Reports/inc006_command_view.png` (local, git-ignored). The server and clients were then stopped and checked gone.
+- **Limitations:**
+  - The screenshots were captured from the window, not from a person using the client.
+  - Plot zoom (mouse wheel) was not exercised by any test or by the real-host run. NOT VERIFIED.
+- **Open questions for the lead.** Current behaviour is kept until decided.
+  - Should a planned GOTO flip and burn by choice, to arrive sooner?
+  - Should yellow alert drop back to green on its own after a flip and burn?
+
+**Outcome.** The desktop client is organised into views, one tab per bridge station. The server pushes live data, so the Navigation view shows the ship moving and distances changing in real time without polling.
+
+**Acceptance criteria**
+1. **Views.**
+   - The desktop client shows the tabs Command, Navigation, Tactical, Engineering, Operations and Options.
+   - A layout assigns its windows and buttons to one of the five ship views (`view = "navigation"`; the default is `command`).
+   - A view with nothing in it says so.
+   - **Options** is built into the client, not the layout: connection, layout file, and whether feed messages appear in the raw log (off by default).
+   - The raw log and the command line are shared by every view.
+   - `--view <id>` opens on that view, so one device can show one station.
+2. **Feeds (server).**
+   - `SUBSCRIBE <feed>` and `UNSUBSCRIBE <feed>`, per connection.
+   - Feed `NAV` carries the ship's fix and the `COURSE` fields.
+   - Feed `GRID` carries Channel 1 objects and passive contacts. Each has its live range, bearing, pitch, position relative to the ship (km, grid axes) and closing speed, and uses the connection's `LIST` and `SCAN` indexes.
+   - Pushes arrive about 5 times a second. A push has `feed` and never `cmd`. Replies stay in order, and other connections are not affected.
+3. **Feeds (client).**
+   - A layout declares the feeds each view uses: `view{ id = "navigation", feeds = { "nav", "grid" } }`.
+   - After a successful `LOGON`, the client subscribes to every declared feed.
+   - `on_feed("<feed>", function(msg) ... end)` receives the pushes.
+4. **Plot window.**
+   - `window{ kind = "plot" }` and `set_plot(id, { range_km = ..., points = { { x =, y =, label =, style = } } })`.
+   - A top-down view of the grid plane, centred on the ship, with range rings.
+   - The mouse wheel zooms it. Zoom is presentation only, so the client owns it.
+5. **Default layout.**
+   - **Command:** ship, alert, order, phase, speed, hull stress and last result, with macro buttons.
+   - **Navigation:** the local plot, a live table of objects (range, bearing, closing speed), and the course, with buttons for COURSE, HOLD, ALL STOP and ENGAGE.
+   - **Tactical, Engineering and Operations:** empty for now.
+6. **`galmud-cli --wait <s>`** keeps the connection open for that long after its commands, feeding pushes to the layout, then prints the windows. Agents can then test streaming.
+7. Earlier tests still pass.
+
+**Excluded.**
+- Granting views to delegates, and storing layouts on the server.
+- Indexes shared across consoles.
+- Command IDs.
+- Content for Tactical, Engineering and Operations.
+- A 3D or system-wide plot.
+- Numbered private channels.
+
+**Stop condition.** All tests pass, a real-host run shows the views and a moving ship on the Navigation plot, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T50 | 2 | Server: SUBSCRIBE NAV while orbiting at red | ok; at least 5 `nav` pushes within 2 s, with the position changing between them; no push has `cmd` |
+| T51 | 2 | Server: LIST, then SUBSCRIBE GRID | `grid` pushes list the beacon under its LIST index with range, bearing, pitch, relative km and closing speed, and the derelict's contact; the beacon's range changes while the ship moves |
+| T52 | 2 | Server: 20 commands while subscribed to both feeds; UNSUBSCRIBE; bad feed; not logged on | Every reply matches its command; no pushes after UNSUBSCRIBE (once in-flight ones drain); `unknown_feed`; `not_logged_on` |
+| T53 | 2 | Server: two connections as one user, only one subscribed | Only the subscribed connection receives pushes |
+| T54 | 1 | Client: layout with views | Windows and buttons sit in their declared views; the default is `command`; an unknown view fails to load with a clear error; views report which feeds they declare |
+| T55 | 3 | Client: fake server pushes between replies | `on_feed` handlers get the pushes; every reply still reaches its own command; pushes are logged as feed entries |
+| T56 | 3 | Client: LOGON ok, then LOGON failing | After the ok logon the client sends SUBSCRIBE for each declared feed, once; after a failed logon, none |
+| T57 | 4 | Client: `set_plot` | The plot model holds range and points; a point without x or y is an error |
+| T58 | 5, 6 | End to end: default layout against the real server, as a moving ship | Command view shows the alert and order; Navigation table lists the beacon with a changing range; the plot has the ship and the beacon |
+
 ## INC-005 · Simulation, hull data and navigation orders
 
 **Status:** ACCEPTED by the project lead on 2026-12-09, as built at commit 02c825a (positional thrusters and flip and burn included). Authorized by the project lead on 2026-12-09 (first half of the agreed split; INC-006 adds pushed reports and the Navigation window).

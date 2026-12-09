@@ -63,6 +63,8 @@ public sealed class Inc005EngineTests
         Assert.InRange(speeds.Max(), 98, 102);
         Assert.Equal("orbiting", ship.Phase);
         Assert.Equal(0, ship.HullStress);
+        // Found in INC-006: the approach to the radius must brake itself, not leave it to collision avoidance.
+        Assert.Equal(0, ship.CasWarnings);
     }
 
     [Fact]

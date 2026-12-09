@@ -8,7 +8,7 @@ namespace GalMud.Server.Protocol;
 /// <summary>
 /// State and command handling for one client connection. Takes one text command, returns one
 /// JSON-serializable reply. Replies are data only; presentation is the client's job.
-/// Not thread-safe: the endpoint feeds commands one at a time. While logged on, the session counts as the
+/// Commands arrive one at a time from the endpoint; feed pushes are built between them (ADR 005). While logged on, the session counts as the
 /// player's presence in the ship's system (ADR 004); <see cref="CloseAsync"/> ends it.
 /// </summary>
 public sealed class GameSession
@@ -55,6 +55,22 @@ public sealed class GameSession
     /// <summary>Executes one command line and returns its reply.</summary>
     public async Task<object> HandleAsync(string line, CancellationToken ct)
     {
+        await _sync.WaitAsync(ct);
+        try
+        {
+            return await HandleCoreAsync(line, ct);
+        }
+        finally
+        {
+            _sync.Release();
+        }
+    }
+
+    // Commands and feed pushes share the session's indexes, so they take turns.
+    private readonly SemaphoreSlim _sync = new(1, 1);
+
+    private async Task<object> HandleCoreAsync(string line, CancellationToken ct)
+    {
         var args = CommandLine.Tokenize(line);
         if (args.Count == 0) return Reply.Error("", "invalid_arguments", "Empty command.");
         var verb = args[0].ToUpperInvariant();
@@ -73,6 +89,7 @@ public sealed class GameSession
                 _shipId is { } s5 ? OrderReply(cmd, s5, _orders.Confirm(_accountId, s5)) : Reply.NotLoggedOn(cmd),
             "ALERT" => _shipId is { } s6 ? Alert(cmd, s6, args) : Reply.NotLoggedOn(cmd),
             "COURSE" => _shipId is { } s7 ? Course(cmd, s7) : Reply.NotLoggedOn(cmd),
+            "SUBSCRIBE" or "UNSUBSCRIBE" => _shipId is not null ? Subscription(cmd, args, verb == "SUBSCRIBE") : Reply.NotLoggedOn(cmd),
             _ => Reply.Error(cmd, "unknown_command", $"Unknown command '{args[0]}'."),
         };
     }
@@ -349,26 +366,158 @@ public sealed class GameSession
 
     // COURSE: the navigation report. Collision avoidance is reported as acting, never with its cause.
     private object Course(string cmd, long shipId) =>
-        _sim.WithShip<object>(shipId, (sys, ship) => new
+        _sim.WithShip<object>(shipId, (sys, ship) =>
         {
-            cmd,
-            ok = true,
-            alert = SimStore.AlertName(ship.Alert),
-            order = ship.Order is null ? null : DescribeOrder(ship, ship.Order),
-            pending = ship.Pending is not { } p ? null : new
+            var reply = new Dictionary<string, object?> { ["cmd"] = cmd, ["ok"] = true };
+            foreach (var (key, value) in CourseFields(sys, ship)) reply[key] = value;
+            return reply;
+        }, Reply.Error(cmd, "ship_not_active", "The ship is not in an active system."));
+
+    /// <summary>The navigation report shared by COURSE and the NAV feed. Call under the simulation lock.</summary>
+    private static IEnumerable<KeyValuePair<string, object?>> CourseFields(SystemState sys, ShipState ship) =>
+        new Dictionary<string, object?>
+        {
+            ["alert"] = SimStore.AlertName(ship.Alert),
+            ["order"] = ship.Order is null ? null : DescribeOrder(ship, ship.Order),
+            ["pending"] = ship.Pending is not { } p ? null : new
             {
                 verb = p.Verb,
                 order = DescribeAction(ship, p),
                 expiresInS = Math.Max(0, ship.PendingExpiresAt - sys.Time),
             },
-            phase = ship.Phase,
-            speedMs = ship.SpeedKmS * 1000,
-            velocityKmS = ship.VelocityKmS.ToArray(),
-            facing = ship.Facing.ToArray(),
-            cas = new { engaged = ship.CasEngaged, warnings = ship.CasWarnings },
-            flipAndBurn = ship.FlipAndBurn,
-            hullStress = ship.HullStress,
-        }, Reply.Error(cmd, "ship_not_active", "The ship is not in an active system."));
+            ["phase"] = ship.Phase,
+            ["speedMs"] = ship.SpeedKmS * 1000,
+            ["velocityKmS"] = ship.VelocityKmS.ToArray(),
+            ["facing"] = ship.Facing.ToArray(),
+            ["cas"] = new { engaged = ship.CasEngaged, warnings = ship.CasWarnings },
+            ["flipAndBurn"] = ship.FlipAndBurn,
+            ["hullStress"] = ship.HullStress,
+        };
+
+    // ------------------------------------------------------------------ feeds (INC-006, ADR 005)
+
+    /// <summary>The feeds a connection can subscribe to.</summary>
+    public static readonly IReadOnlyList<string> KnownFeeds = new[] { "nav", "grid" };
+
+    /// <summary>How often the GRID feed re-reads object identities from the database; positions are live.</summary>
+    private static readonly TimeSpan GridRefresh = TimeSpan.FromSeconds(5);
+
+    private readonly SortedSet<string> _feeds = new(StringComparer.Ordinal);
+    private (DateTime At, long SystemId, IReadOnlyList<Channel1Object> Objects, IReadOnlyList<PassiveContact> Ships)? _grid;
+
+    // SUBSCRIBE <feed> | UNSUBSCRIBE <feed>
+    private object Subscription(string cmd, IReadOnlyList<string> args, bool on)
+    {
+        if (args.Count != 2)
+            return Reply.Error(cmd, "invalid_arguments", $"Usage: {cmd.ToUpperInvariant()} <feed>. Feeds: {string.Join(", ", KnownFeeds.Select(f => f.ToUpperInvariant()))}.");
+        var feed = args[1].ToLowerInvariant();
+        if (!KnownFeeds.Contains(feed)) return Reply.Error(cmd, "unknown_feed", $"There is no feed '{args[1]}'.");
+        if (on) _feeds.Add(feed); else _feeds.Remove(feed);
+        return new { cmd, ok = true, feed, feeds = _feeds.ToArray() };
+    }
+
+    /// <summary>
+    /// Builds this connection's feed messages for one push, one per subscribed feed. Called by the endpoint's
+    /// feed loop; serialised with command handling, because both use the session's indexes.
+    /// </summary>
+    public async Task<IReadOnlyList<object>> BuildPushesAsync(CancellationToken ct)
+    {
+        await _sync.WaitAsync(ct);
+        try
+        {
+            if (_shipId is not { } shipId || _feeds.Count == 0) return Array.Empty<object>();
+            var pushes = new List<object>();
+            foreach (var feed in _feeds)
+            {
+                var push = feed switch
+                {
+                    "nav" => NavPush(shipId),
+                    "grid" => await GridPushAsync(shipId, ct),
+                    _ => null,
+                };
+                if (push is not null) pushes.Add(push);
+            }
+            return pushes;
+        }
+        finally
+        {
+            _sync.Release();
+        }
+    }
+
+    private object? NavPush(long shipId) =>
+        _sim.WithShip<object?>(shipId, (sys, ship) =>
+        {
+            var push = new Dictionary<string, object?> { ["feed"] = "nav", ["time"] = sys.Time, ["km"] = ship.PositionKm.ToArray() };
+            foreach (var (key, value) in CourseFields(sys, ship)) push[key] = value;
+            return push;
+        }, null);
+
+    /// <summary>
+    /// The local grid: Channel 1 objects and passive contacts, with live geometry relative to the ship.
+    /// Identities are re-read every <see cref="GridRefresh"/>; positions come from the simulation each push.
+    /// </summary>
+    private async Task<object?> GridPushAsync(long shipId, CancellationToken ct)
+    {
+        if (_systemId is not { } systemId) return null;
+        if (_grid is not { } grid || grid.SystemId != systemId || DateTime.UtcNow - grid.At > GridRefresh)
+        {
+            grid = (DateTime.UtcNow, systemId,
+                await _world.GetChannel1Async(systemId, shipId, ct),
+                await _world.GetShipsAsync(systemId, shipId, ct));
+            _grid = grid;
+        }
+
+        if (_sim.Live(shipId) is not { } own) return null;
+        var objects = new List<(double Range, object Entry)>();
+
+        foreach (var o in grid.Objects)
+        {
+            var live = ShipIdOf(o.Id) is { } id ? _sim.Live(id) : null;
+            var g = Geometry(own, live?.PositionKm ?? o.PositionKm, live?.VelocityKmS ?? Vec3.Zero);
+            objects.Add((g.Range, new
+            {
+                index = IndexOf(o.Id), id = o.Id, source = "ch1", kind = o.Kind, name = o.Name,
+                rangeKm = g.Range, bearing = g.Bearing, pitch = g.Pitch, relKm = g.Rel, closingMs = g.ClosingMs,
+            }));
+        }
+        foreach (var c in grid.Ships)
+        {
+            var live = _sim.Live(c.ShipId);
+            var g = Geometry(own, live?.PositionKm ?? c.PositionKm, live?.VelocityKmS ?? Vec3.Zero);
+            if (g.Range > Sensors.PassiveRangeKm) continue;
+            var id = ContactIdOf(c.ShipId);
+            objects.Add((g.Range, new
+            {
+                index = IndexOf(id), id, source = "scan:passive",
+                rangeKm = g.Range, bearing = g.Bearing, pitch = g.Pitch, relKm = g.Rel, closingMs = g.ClosingMs,
+            }));
+        }
+
+        return new
+        {
+            feed = "grid",
+            rangeKm = Sensors.PassiveRangeKm,
+            objects = objects.OrderBy(x => x.Range).Select(x => x.Entry).ToArray(),
+        };
+    }
+
+    private static (double Range, double Bearing, double Pitch, double[] Rel, double ClosingMs) Geometry(
+        LiveShip own, Vec3 at, Vec3 velocity)
+    {
+        var rel = at - own.PositionKm;
+        var r = Relative.From(own.PositionKm, at);
+        var closing = r.RangeKm > 1e-12 ? -Vec3.Dot(velocity - own.VelocityKmS, rel / r.RangeKm) * 1000 : 0;
+        return (r.RangeKm, r.Bearing, r.Pitch, rel.ToArray(), closing);
+    }
+
+    /// <summary>The ship behind a Channel 1 reference (<c>ship:N</c> or <c>beacon:N</c>), if any.</summary>
+    private static long? ShipIdOf(string id)
+    {
+        var colon = id.IndexOf(':');
+        return colon > 0 && id[..colon] is "ship" or "beacon"
+               && long.TryParse(id[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
+    }
 
     private static object DescribeAction(ShipState ship, PendingAction action) => action switch
     {

@@ -6,22 +6,27 @@ using GalMud.Client.Core;
 namespace GalMud.Client.Tests;
 
 /// <summary>
-/// An in-memory server for client tests: records each command it receives and answers with a canned reply.
-/// Both ends are real <see cref="WebSocket"/> instances over in-memory pipes.
+/// An in-memory server for client tests: records each command it receives and answers with canned messages
+/// (a reply, optionally preceded by pushes), and can push on its own. Both ends are real <see cref="WebSocket"/>
+/// instances over in-memory pipes.
 /// </summary>
 public sealed class FakeServer : IAsyncDisposable
 {
     private readonly WebSocket _server;
     private readonly Task _loop;
-    private readonly Func<string, string> _reply;
+    private readonly Func<string, IReadOnlyList<string>> _messages;
+    private readonly SemaphoreSlim _send = new(1, 1);
 
     public List<string> Received { get; } = new();
     public GameConnection Connection { get; }
 
     /// <param name="reply">Maps a received command to the reply text.</param>
-    public FakeServer(Func<string, string> reply)
+    public FakeServer(Func<string, string> reply) : this(command => new[] { reply(command) }) { }
+
+    /// <param name="messages">Maps a received command to the messages sent back, in order; the reply comes last.</param>
+    public FakeServer(Func<string, IReadOnlyList<string>> messages)
     {
-        _reply = reply;
+        _messages = messages;
         var toServer = new Pipe();
         var toClient = new Pipe();
         _server = WebSocket.CreateFromStream(new Duplex(toServer.Reader.AsStream(), toClient.Writer.AsStream()),
@@ -48,8 +53,16 @@ public sealed class FakeServer : IAsyncDisposable
             }
             var command = Encoding.UTF8.GetString(buffer, 0, r.Count);
             lock (Received) Received.Add(command);
-            await _server.SendAsync(Encoding.UTF8.GetBytes(_reply(command)), WebSocketMessageType.Text, true, CancellationToken.None);
+            foreach (var message in _messages(command)) await PushAsync(message);
         }
+    }
+
+    /// <summary>Sends one message to the client, unasked, as a feed push would be.</summary>
+    public async Task PushAsync(string message)
+    {
+        await _send.WaitAsync();
+        try { await _server.SendAsync(Encoding.UTF8.GetBytes(message), WebSocketMessageType.Text, true, CancellationToken.None); }
+        finally { _send.Release(); }
     }
 
     public async ValueTask DisposeAsync()

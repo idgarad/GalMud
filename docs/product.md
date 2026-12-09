@@ -76,18 +76,25 @@ The setting is the **Leviathan** universe. The lore explains the mechanics. Wher
 - The server accepts **human-readable text commands** and returns **data only, as JSON**. The server never adds flavour or voice; each client presents the data according to its own theme.
 - On logon, the player connects to **the last ship they connected to**, unless they choose a different ship at logon.
 
-### Loosely Coupled Interface (LCI): consoles and screens
+### Loosely Coupled Interface (LCI): consoles and views
 
 - A player may have **several connections to their session at once**, from different devices: for example, navigation on a tablet, engineering on one monitor and tactical on a phone. Each connection is a **console**; together they act like the stations on a bridge.
 - The **reference client** is the desktop client. It also serves as the user acceptance test interface. Other clients, from any author, are expected, so the JSON protocol is the contract.
 - The reference client's look is customised with **Lua**: layouts, display windows, lists and macro buttons, plus handlers that interpret the JSON replies.
-- **Consoles subscribe to channels.** A screen's layout states which feeds it uses. For example, an engineering screen might subscribe only to a private ship channel and ignore Channel 1. Every console subscribed to a channel receives the same payloads; finer filtering is done by the client's Lua layouts and configuration.
-- **The mapping of screens to bridge roles is up to the player.** A screen is implied to be a bridge station, and officers can move between stations.
+- **Consoles subscribe to channels.** A view's layout states which feeds it uses. For example, an engineering view might subscribe only to a private ship channel and ignore Channel 1. Every console subscribed to a channel receives the same payloads; finer filtering is done by the client's Lua layouts and configuration.
+- **Views (named by the project lead, 2026-12-09; formerly "screens").** A view is one bridge station's display, and the unit that is granted. The reference client shows them as tabs:
+  - **Command:** a high-level overview of the ship.
+  - **Navigation:** piloting, and a plot of the local area around the ship.
+  - **Tactical:** weapons and targeting.
+  - **Engineering:** power, heat and so on.
+  - **Operations:** inventories, crew counts, supplies and so on.
+  - **Options:** non-diegetic client settings. It is not part of the ship, so it is never granted.
+- **The mapping of views to bridge roles is up to the player.** A view is implied to be a bridge station, and officers can move between stations.
 
-### Screens are granted, not ships (delegation)
+### Views are granted, not ships (delegation)
 
-- The model follows mainframe practice: **what is granted is a screen.** A screen carries its channels and the functions it may use. If a player sets up a screen with channel 22 and delegates that screen to someone, that person receives channel 22.
-- **Full authentication.** A player authorises each device for their account. A player may also invite **another player** and grant them limited access to a specific screen or set of functions on their ship. For example, someone else takes engineering while the owner handles tactical.
+- The model follows mainframe practice: **what is granted is a view.** A view carries its channels and the functions it may use. If a player sets up a view with channel 22 and delegates that view to someone, that person receives channel 22.
+- **Full authentication.** A player authorises each device for their account. A player may also invite **another player** and grant them limited access to a specific view or set of functions on their ship. For example, someone else takes engineering while the owner handles tactical.
 - **A player commands one ship, but can be a delegate on many.**
 - **Fleets use delegation.** On joining a fleet, a member grants the fleet commander its FTL jump function, so the commander can synchronise jumps. From a security standpoint the fleet commander is a delegate of every ship in the fleet for FTL commands.
 - **Re-delegation needs opt-in.** If a fleet commander stands down and someone else takes the role, every fleet member must actively accept the change or drop from the fleet.

@@ -25,7 +25,10 @@ public sealed class Inc003Tests : GameTestBase
 
         var log = string.Join("\n", session.Log.Entries.Select(e => $"{e.Kind}: {e.Text}"));
         Assert.DoesNotContain(session.Log.Entries, e => e.Kind == LogKind.Client && e.Text.StartsWith("Layout error"));
-        Assert.Equal(5, session.Log.Entries.Count(e => e.Kind == LogKind.Received));
+        // Since INC-006 a successful LOGON is followed by the default layout's feed subscriptions.
+        Assert.Equal(new[] { "register", "logon", "subscribe", "subscribe", "where", "list", "scan" },
+            session.Log.Entries.Where(e => e.Kind == LogKind.Received)
+                .Select(e => System.Text.Json.JsonDocument.Parse(e.Text).RootElement.GetProperty("cmd").GetString()));
         Assert.DoesNotContain(Password, log);
 
         LayoutWindow Window(string id) => session.Layout.Windows.Single(w => w.Id == id);

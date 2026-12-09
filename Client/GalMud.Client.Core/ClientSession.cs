@@ -3,6 +3,8 @@ namespace GalMud.Client.Core;
 /// <summary>
 /// One client console: a server connection, the raw log and a layout. Every surface of the client
 /// (the desktop app, the command-line runner, the tests) drives the game through this class.
+/// After a successful LOGON it subscribes to the feeds the layout's views declare, and passes pushed feed
+/// messages to the layout as they arrive (ADR 005).
 /// </summary>
 public sealed class ClientSession : IAsyncDisposable
 {
@@ -10,6 +12,10 @@ public sealed class ClientSession : IAsyncDisposable
 
     private readonly SemaphoreSlim _gate = new(1, 1);
     private GameConnection? _connection;
+    // Replies and pushes arrive on different threads; the layout runs one handler at a time.
+    private readonly object _layoutLock = new();
+    // A failing feed handler would fail on every push: report each distinct error once.
+    private readonly HashSet<string> _reportedFeedErrors = new(StringComparer.Ordinal);
 
     /// <param name="layout">A loaded layout. The session owns it from now on.</param>
     public ClientSession(LayoutHost layout)
@@ -58,6 +64,7 @@ public sealed class ClientSession : IAsyncDisposable
     {
         await DisconnectAsync(log: false);
         _connection = connection;
+        connection.Pushed += OnPushed;
         Log.Add(LogKind.Client, $"Connected to {description}.");
         return true;
     }
@@ -65,6 +72,7 @@ public sealed class ClientSession : IAsyncDisposable
     public async Task DisconnectAsync(bool log = true)
     {
         if (_connection is null) return;
+        _connection.Pushed -= OnPushed;
         await _connection.DisposeAsync();
         _connection = null;
         if (log) Log.Add(LogKind.Client, "Disconnected.");
@@ -82,37 +90,79 @@ public sealed class ClientSession : IAsyncDisposable
         await _gate.WaitAsync(ct);
         try
         {
-            if (_connection is not { IsOpen: true } connection)
+            if (await SendAndDispatchAsync(command, ct) is { } reply && IsSuccessfulLogon(reply))
             {
-                Log.Add(LogKind.Client, "Not connected.");
-                return;
+                foreach (var feed in Layout.Feeds)
+                    if (await SendAndDispatchAsync("SUBSCRIBE " + feed.ToUpperInvariant(), ct) is null) break;
             }
-
-            Log.Add(LogKind.Sent, Redaction.ForLog(command));
-            string reply;
-            using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
-            {
-                timeout.CancelAfter(ReplyTimeout);
-                try
-                {
-                    reply = await connection.SendAsync(command, timeout.Token);
-                }
-                catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
-                {
-                    var reason = ex is OperationCanceledException ? $"no reply within {ReplyTimeout.TotalSeconds:0} s" : ex.Message;
-                    Log.Add(LogKind.Client, $"Connection lost: {reason}");
-                    await DisconnectAsync(log: false);
-                    return;
-                }
-            }
-
-            Log.Add(LogKind.Received, reply);
-            foreach (var error in Layout.Dispatch(reply))
-                Log.Add(LogKind.Client, "Layout error: " + error);
         }
         finally
         {
             _gate.Release();
+        }
+    }
+
+    /// <summary>Sends one command, logs it and its reply, and gives the reply to the layout. Null if nothing came back.</summary>
+    private async Task<string?> SendAndDispatchAsync(string command, CancellationToken ct)
+    {
+        if (_connection is not { IsOpen: true } connection)
+        {
+            Log.Add(LogKind.Client, "Not connected.");
+            return null;
+        }
+
+        Log.Add(LogKind.Sent, Redaction.ForLog(command));
+        string reply;
+        using (var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct))
+        {
+            timeout.CancelAfter(ReplyTimeout);
+            try
+            {
+                reply = await connection.SendAsync(command, timeout.Token);
+            }
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+            {
+                var reason = ex is OperationCanceledException ? $"no reply within {ReplyTimeout.TotalSeconds:0} s" : ex.Message;
+                Log.Add(LogKind.Client, $"Connection lost: {reason}");
+                await DisconnectAsync(log: false);
+                return null;
+            }
+        }
+
+        Log.Add(LogKind.Received, reply);
+        IReadOnlyList<string> errors;
+        lock (_layoutLock) errors = Layout.Dispatch(reply);
+        foreach (var error in errors)
+            Log.Add(LogKind.Client, "Layout error: " + error);
+        return reply;
+    }
+
+    private void OnPushed(string message)
+    {
+        Log.Add(LogKind.Feed, message);
+        IReadOnlyList<string> errors;
+        lock (_layoutLock) errors = Layout.DispatchFeed(message);
+        foreach (var error in errors)
+        {
+            bool first;
+            lock (_reportedFeedErrors) first = _reportedFeedErrors.Add(error);
+            if (first) Log.Add(LogKind.Client, "Layout error: " + error + " (reported once)");
+        }
+    }
+
+    private static bool IsSuccessfulLogon(string reply)
+    {
+        try
+        {
+            using var doc = System.Text.Json.JsonDocument.Parse(reply);
+            var root = doc.RootElement;
+            return root.ValueKind == System.Text.Json.JsonValueKind.Object
+                   && root.TryGetProperty("cmd", out var cmd) && cmd.ValueEquals("logon")
+                   && root.TryGetProperty("ok", out var ok) && ok.ValueKind == System.Text.Json.JsonValueKind.True;
+        }
+        catch (System.Text.Json.JsonException)
+        {
+            return false;
         }
     }
 

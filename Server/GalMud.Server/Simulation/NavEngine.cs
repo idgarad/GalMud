@@ -324,7 +324,12 @@ public static class NavEngine
         var offset = ship.PositionKm - centre;
         var u = offset.Normalized(Perpendicular(Vec3.UnitX, plane.Normal));
         var tangent = Vec3.Cross(plane.Normal, u).Normalized(Perpendicular(plane.Axis, u));
-        var radial = Math.Clamp((r - offset.Length) * OrbitRadialGain, -s, s);
+        // Inward, the approach to the orbit radius is paced for the positional thrusters, like any planned stop,
+        // so the order brakes itself and collision avoidance is left for real hazards.
+        var dist = offset.Length;
+        var radial = dist > r
+            ? -Math.Min((dist - r) * OrbitRadialGain, ArrivalSpeed(dist - r, s, ship.Hull.ThrusterKmS2))
+            : Math.Min((r - dist) * OrbitRadialGain, s);
         return sys.VelocityOf(o.Target) + (tangent * s + u * radial).ClampLength(s);
     }
 

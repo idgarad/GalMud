@@ -11,6 +11,8 @@ public enum LogKind
     Received,
     /// <summary>A note from the client itself: connection state, layout errors, script output.</summary>
     Client,
+    /// <summary>A pushed feed message (ADR 005). Announced but not kept: feeds arrive several times a second.</summary>
+    Feed,
 }
 
 /// <summary>One line of the raw log.</summary>
@@ -19,20 +21,31 @@ public sealed record LogEntry(DateTimeOffset At, LogKind Kind, string Text);
 /// <summary>
 /// Every command sent and every reply received, in order. This is the acceptance-test record:
 /// it is written by the core, never by layout scripts, so a broken layout cannot hide what the server said.
+/// Feed messages are announced through <see cref="Added"/> and counted, but not kept, so a long session
+/// does not fill memory with snapshots. Safe to add to from several threads.
 /// </summary>
 public sealed class RawLog
 {
     private readonly List<LogEntry> _entries = new();
+    private long _feedCount;
 
     /// <summary>Raised after an entry is added, on the thread that added it.</summary>
     public event Action<LogEntry>? Added;
 
-    public IReadOnlyList<LogEntry> Entries => _entries;
+    /// <summary>A copy of the kept entries, in order.</summary>
+    public IReadOnlyList<LogEntry> Entries
+    {
+        get { lock (_entries) return _entries.ToArray(); }
+    }
+
+    /// <summary>How many feed messages have arrived.</summary>
+    public long FeedCount => Interlocked.Read(ref _feedCount);
 
     public void Add(LogKind kind, string text)
     {
         var entry = new LogEntry(DateTimeOffset.Now, kind, text);
-        _entries.Add(entry);
+        if (kind == LogKind.Feed) Interlocked.Increment(ref _feedCount);
+        else lock (_entries) _entries.Add(entry);
         Added?.Invoke(entry);
     }
 }

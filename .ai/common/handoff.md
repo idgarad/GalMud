@@ -1,6 +1,6 @@
 # Handoff
 
-Updated: 2026-12-09 (claude, after INC-005)
+Updated: 2026-12-09 (claude, after INC-006)
 
 ## State
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
@@ -12,9 +12,9 @@ Updated: 2026-12-09 (claude, after INC-005)
 - Owner: Idgarad Lyracant, the project lead (designated 2026-12-09).
 
 ## Next
-- INC-006 (pushed reports, command IDs, Navigation window) is agreed in principle as the second half of the piloting split, but not yet authorized with acceptance criteria.
+- INC-006 (views as client tabs, pushed NAV and GRID feeds, Navigation plot) is VERIFIED and awaits the lead's acceptance. See docs/work.md and ADR 005. To try it: `.\launchclient.ps1 -Environment Test -As TestUser1 -View navigation -Run 'ALERT RED', LIST, 'ORBIT 1 AT 6'`; headless: add `-Cli ... -Wait 3`. INC-006 also fixed an INC-005 defect (an orbit approach set off CAS).
 - Open piloting questions, with the accepted behaviour kept until decided: should a planned GOTO flip and burn by choice to arrive sooner (today it brakes on thrusters only, about 250 km from 300 m/s)? Should yellow alert drop back to green after a flip and burn (today it stays)?
-- Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), screens and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.
+- Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), views and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.
 
 ## Archive
 - .ai/archive/claude/20261208T193608-design-intake.jsonl.gz and 20261208T215704-inc001.jsonl.gz (email redacted). 20261209T114404-lci-inc002.jsonl.gz covers the LCI design and INC-002 (email redacted; the full transcript, so it overlaps the earlier archives).
