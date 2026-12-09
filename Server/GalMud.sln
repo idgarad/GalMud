@@ -1,0 +1,28 @@
+﻿
+Microsoft Visual Studio Solution File, Format Version 12.00
+# Visual Studio Version 17
+VisualStudioVersion = 17.0.31903.59
+MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GalMud.Server", "GalMud.Server\GalMud.Server.csproj", "{CB6C7691-4FEC-43C7-AFBA-86797A1C1320}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GalMud.Server.Tests", "GalMud.Server.Tests\GalMud.Server.Tests.csproj", "{8AD2DF73-B285-4DF9-810B-E3B9AD92A2EA}"
+EndProject
+Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(SolutionProperties) = preSolution
+		HideSolutionNode = FALSE
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{CB6C7691-4FEC-43C7-AFBA-86797A1C1320}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CB6C7691-4FEC-43C7-AFBA-86797A1C1320}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CB6C7691-4FEC-43C7-AFBA-86797A1C1320}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CB6C7691-4FEC-43C7-AFBA-86797A1C1320}.Release|Any CPU.Build.0 = Release|Any CPU
+		{8AD2DF73-B285-4DF9-810B-E3B9AD92A2EA}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{8AD2DF73-B285-4DF9-810B-E3B9AD92A2EA}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{8AD2DF73-B285-4DF9-810B-E3B9AD92A2EA}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{8AD2DF73-B285-4DF9-810B-E3B9AD92A2EA}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
+EndGlobal

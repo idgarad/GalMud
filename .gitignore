@@ -5,3 +5,8 @@
 !/.ai/common/personas/
 !/.ai/archive/
 /Reports/
+bin/
+obj/
+*.user
+.vs/
+TestResults/

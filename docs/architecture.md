@@ -24,6 +24,18 @@ Intent and premise: [product.md](product.md).
 - SQLite `REAL` maps to Postgres `double precision`. Postgres `real` is too imprecise.
 - A campaign records which territory it uses and that territory's model version, so a later change to the generator cannot alter a running season.
 
+## ADR 002 · C# / .NET 8 server
+
+**Context.** A server stack was needed for the MVP. Requirements: work with PostgreSQL, serve JSON over WebSocket, composite camera images (see Sensing), and reuse GalaxyGen11's code later (that project is .NET 8).
+
+**Decision.** The server is ASP.NET Core on .NET 8 (C#). PostgreSQL is reached through Npgsql. Clients connect over WebSocket. They send text commands and receive JSON.
+
+**Alternatives.** Rust: leaner and faster for simulation, but it would mean rewriting GalaxyGen11's physics and territory code. Not chosen for now.
+
+**Consequences.** One language across GalMud and GalaxyGen11. The .NET 8 SDK is required to build. The tests need Docker, which runs a throwaway PostgreSQL through Testcontainers.
+
+**Owner.** UNASSIGNED - REQUIRES OWNER DESIGNATION. **Status.** Approved by the project lead on 2026-12-08.
+
 ## Home systems (decided in intent, design proposed)
 
 The decided behaviour is in product.md. Proposed (JUDGMENT): model the home system as a campaign of kind `home`, one per account, holding systems created from a fixed template instead of an imported territory. Season campaigns and the home campaign then share the same simulation, commands and test sites. Every gameplay feature must have a fixture in the home template, which makes the template the shared test environment.
