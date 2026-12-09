@@ -3,9 +3,8 @@
 Updated: 2026-12-09 (claude)
 
 ## State
-- INC-001 (logon, WHERE, LIST) is VERIFIED and awaiting the project lead's acceptance.
-- INC-002 (passive SCAN) is VERIFIED and awaiting acceptance. Evidence for both: [docs/work.md](../../docs/work.md).
-- With INC-002, the server side of the MVP definition is met (product.md: create a user, connect to the ship, scan and find the derelict). The MVP's acceptance is meant to run through the desktop reference client, which does not exist yet.
+- INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09) on a passing user acceptance test as TESTUSER1. Evidence: [docs/work.md](../../docs/work.md).
+- The MVP definition (product.md) is met on the server side. The acceptance test used a temporary raw console, because the reference client does not exist yet.
 - Branch `increment-1` (not pushed). Stack: .NET 8 + PostgreSQL (ADR 002). Server: `Server/GalMud.Server`. Tests: `dotnet test Server/GalMud.sln` (needs Docker).
 - Owner: UNASSIGNED - REQUIRES OWNER DESIGNATION.
 

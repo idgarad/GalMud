@@ -2,7 +2,9 @@
 
 ## INC-002 · Passive SCAN
 
-**Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09.
+**Status:** ACCEPTED by the project lead on 2026-12-09, on a passing user acceptance test (below). Authorized by the project lead on 2026-12-09.
+
+**User acceptance test (2026-12-09).** The project lead ran a manual test against the real server (127.0.0.1:5200, fresh postgres:16-alpine) through a temporary raw console, a stopgap script outside the repo, not the reference client. The sequence was REGISTER TESTUSER1, LOGON, WHERE, LIST, SCAN. Result: **PASS** ("looks good and passes"). This meets the MVP definition in product.md on the server side. Afterwards the server and container were stopped and checked gone.
 
 **Result (2026-12-09)**
 - Code: `Protocol/GameSession.cs` (SCAN), `World/WorldStore.cs` (`GetPassiveContactsAsync`), `World/Sensors.cs` (range constant). Tests: [Server/GalMud.Server.Tests/Inc002Tests.cs](../Server/GalMud.Server.Tests/Inc002Tests.cs). The INC-001 tests' shared helpers moved to `Infrastructure/GameTestBase.cs` with no change in behaviour.
@@ -43,7 +45,7 @@
 
 ## INC-001 · Logon, WHERE, LIST
 
-**Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-08.
+**Status:** ACCEPTED by the project lead on 2026-12-09, on the passing user acceptance test recorded under INC-002. Authorized by the project lead on 2026-12-08.
 
 **Result (2026-12-08)**
 - Server: [Server/GalMud.Server](../Server/GalMud.Server). Tests: [Server/GalMud.Server.Tests/Inc001Tests.cs](../Server/GalMud.Server.Tests/Inc001Tests.cs). Running it and the protocol: [Server/README.md](../Server/README.md).
