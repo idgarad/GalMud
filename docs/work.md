@@ -12,6 +12,17 @@
 - **Real host, runner:** with Kestrel on 127.0.0.1:5200 and a fresh postgres:16-alpine, `galmud-cli` ran REGISTER, LOGON, WHERE, LIST, SCAN and LIST CHANNEL 0 and exited with 0. Passwords showed as `********`. The windows were filled by the default layout: Ship showed Tutorial Vessel, Channel 1 the 7 objects with the beacon "(unidentified)" at 20.0 km, Contacts `contact:1` at 20.0 km, and Status the Channel 0 refusal.
 - **Real host, desktop app:** launched against the same server; it connected on start. The MVP sequence was driven through Windows UI Automation: text set in the command box, then the Send, Where, List and Scan buttons invoked. Screenshots showed the windows filled as above and the raw log showing each command and reply. From the first screenshot, list rows were cut off and too widely spaced; rows were then made compact and lists scroll sideways, and a second screenshot confirmed the fix. Afterwards the client, server and container were stopped and checked gone.
 
+- **Launch scripts (added 2026-12-09, at the project lead's request).** `launchserver.ps1` and `launchclient.ps1` at the repo root manage the dev setup, with `-Environment Development|Test` isolating server port, database container and data. Checked by hand on the Test environment:
+  - Creating the database container and starting the server in the background. The server log showed "Hosting environment: Test".
+  - `-Status`.
+  - The CLI path: REGISTER, LOGON, SCAN found `contact:1` at 20.0 km.
+  - A restart stopping the previous server's `dotnet` and server processes.
+  - The data surviving the restart: REGISTER of the same name returned `name_taken`.
+  - A desktop client started with `--url ws://127.0.0.1:5201/ws`, listed by `-Status` and closed by `-Stop`.
+  - `-Stop -Database`, then `-ResetDatabase`, which removed the container and its volume.
+
+  The Development environment was not started, so that the owner's `galmud-dev` database is created by the owner's own first run. Fixed during the check: Windows PowerShell 5.1 treated docker's stderr as a fatal error.
+
 **Limitations**
 - Password masking was tested in the core (T27, T29); on screen it was not observed, because UI Automation does not expose the log text. The app shows the same log entries the tests check.
 - The desktop app itself has no automated tests; it was checked by the run and screenshots above. It holds no game logic.

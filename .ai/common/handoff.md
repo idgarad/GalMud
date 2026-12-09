@@ -6,7 +6,7 @@ Updated: 2026-12-09 (claude)
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
 - INC-003 (desktop reference client) is VERIFIED and awaiting acceptance. The project lead should run the acceptance test through the GUI. Evidence: [docs/work.md](../../docs/work.md).
 - Branch `increment-1` (not pushed). Server: `Server/GalMud.Server`. Client: `Client/` (see Client/README.md; ADR 003: Avalonia 12.2.1 + NLua 1.7.9). Tests: `dotnet test Server/GalMud.sln` runs both suites (server tests need Docker).
-- To test as an agent: start the server, then `dotnet run --project Client/GalMud.Client.Cli -- <commands>` prints the raw log and the layout windows.
+- To test as an agent: `.\launchserver.ps1 -Environment Test -Background`, then `.\launchclient.ps1 -Environment Test -Cli <commands>` (prints the raw log and the layout windows). Clean up with `-Stop -Database` or `-ResetDatabase -Confirm:$false`. Leave the Development environment (`galmud-dev`) to the owner.
 - Owner: Idgarad Lyracant, the project lead (designated 2026-12-09).
 
 ## Next

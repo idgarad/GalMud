@@ -4,7 +4,24 @@ ASP.NET Core (.NET 8) game server. Design: [docs/architecture.md](../docs/archit
 
 ## Run
 
-Requires the .NET 8 SDK and a PostgreSQL server. Pass the connection string through the environment; never commit it.
+The easy way, from the repo root (needs Docker; the script starts Docker Desktop if it is installed but not running):
+
+```powershell
+.\launchserver.ps1                      # Development server in this terminal; Ctrl+C stops it
+.\launchserver.ps1 -Environment Test -Background
+.\launchserver.ps1 -Status              # every environment
+.\launchserver.ps1 -Stop [-Database]    # stop the server (and its database container)
+.\launchserver.ps1 -ResetDatabase       # delete the environment's database and data (asks first)
+```
+
+| Environment | Server | Database container | Database port |
+|---|---|---|---|
+| Development (default) | `ws://127.0.0.1:5200/ws` | `galmud-dev` | 55432 |
+| Test | `ws://127.0.0.1:5201/ws` | `galmud-test` | 55433 |
+
+Each environment has its own database (a PostgreSQL container with a Docker volume), so they can run side by side. The script creates the database on first use with a random password, which stays in the container's settings and is passed to the server process only. Starting a server first stops any server from this repo still running in the same environment. Background logs go to `Reports/logs/`. Production is not offered: it needs a deployment design that does not exist yet. Details: `Get-Help .\launchserver.ps1 -Full`.
+
+By hand: requires the .NET 8 SDK (or later) and a PostgreSQL server. Pass the connection string through the environment; never commit it.
 
 ```powershell
 $env:ConnectionStrings__GalMud = "Host=127.0.0.1;Port=5432;Username=galmud;Password=…;Database=galmud"
