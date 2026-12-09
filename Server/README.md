@@ -64,7 +64,7 @@ Connect a WebSocket to `/ws`. Each text message is one command, and each command
 | `SPEED <m/s> [OVERRIDE]` | Changes the active order's speed. Above the hull's top speed it is capped unless `OVERRIDE` is given (up to 3 times top speed, with hull stress). |
 | `ENGAGE`, `ACCEPT`, `CONFIRM` | `status: "engaged"`, `order`. Carries out the pending order, from any of the player's connections. |
 | `ALERT [GREEN\|YELLOW\|RED]` | `alert`. Without an argument, reports it. |
-| `COURSE` | `alert`, `order`, `pending` (`verb`, `order`, `expiresInS`), `phase`, `speedMs`, `velocityKmS`, `facing`, `cas` (`engaged`, `warnings`), `hullStress`. |
+| `COURSE` | `alert`, `order`, `pending` (`verb`, `order`, `expiresInS`), `phase`, `speedMs`, `velocityKmS`, `facing`, `cas` (`engaged`, `warnings`), `flipAndBurn`, `hullStress`. |
 
 Each object has these fields: `index` (a short reference, stable for the session), `id`, `source` (`ch1`), `kind`, `name` (`null` if unknown), `rangeKm`, `bearing` and `pitch` (degrees, measured against the system grid).
 
@@ -72,7 +72,7 @@ A scan contact carries presence and geometry only: `index`, `id` (an opaque `con
 
 A target is an `index` from `LIST` or `SCAN`, an `id` the session has been shown (such as `contact:1`), or a Channel 1 name.
 
-**Orders** pass the XO, then the alert gate. At green alert an order replies `status: "pending"` with `confirm` (the three confirming commands) and `expiresInS` (60 seconds of simulated time); a new order replaces a pending one. At yellow or red it replies `status: "engaged"` at once. Both carry `order` (its `type`, `target` as the player named it, range or radius, the `speedMs` it will fly at, and `override`) and `notes`, such as `speed_capped_at_top_speed` or `orbit_speed_limited_by_acceleration`. `COURSE` reports `cas.engaged` when collision avoidance changed the course on the last tick, and counts each time it engaged; it never says why.
+**Orders** pass the XO, then the alert gate. At green alert an order replies `status: "pending"` with `confirm` (the three confirming commands) and `expiresInS` (60 seconds of simulated time); a new order replaces a pending one. At yellow or red it replies `status: "engaged"` at once. Both carry `order` (its `type`, `target` as the player named it, range or radius, the `speedMs` it will fly at, and `override`) and `notes`, such as `speed_capped_at_top_speed` or `orbit_speed_limited_by_acceleration`. `COURSE` reports `cas.engaged` when collision avoidance changed the course on the last tick, and counts each time it engaged; it never says why. Planned stops brake on the positional thrusters with the nose kept forward. When a harder stop is needed, the ship flips and burns its main drive (`flipAndBurn`), and the alert goes to yellow if it was green.
 
 The simulation runs while a player is connected to the system, and freezes when the last connection closes.
 

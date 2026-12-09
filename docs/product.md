@@ -173,7 +173,12 @@ Grounded in CX-017 (Navigation) and CX-013 (Conventional Space).
 - **Its reactions are visible; their cause is not.** A ship may slow, stop or swerve in apparently empty space. The collision detection system raises a warning, but never says what it is avoiding. Finding out why is the player's job, with sensors. This leak is deliberate: it is how a hidden ship can be noticed.
 - **It also steers around known hazards:** marked debris fields and logged debris trajectories ("space potholes", CX-017 Land Management).
 - **Ship performance is static per hull.** Top speed, acceleration and turn rate come from the ship's engineering (the lore's exotic-matter drag, thrust and mass), but they are **computed once when a hull is defined and stored with the hull data**. The simulation reads them; it does not compute drag or thrust at run time.
-- **Braking power is part of the hull data** (project lead, 2026-12-09). The navigation computer and collision avoidance slow a ship to a stop, using the positional thrusters as brakes when necessary. A hull's braking power is how hard it can decelerate that way, without turning. Every planned stop uses it, so a hull with weak brakes must start slowing down earlier.
+- **Braking: positional thrusters, or flip and burn** (project lead, 2026-12-09).
+  - The navigation computer and collision avoidance slow a ship to a stop.
+  - The hull data holds the positional thrusters' power, likely about 1/10 of the main drive's standard thrust (ASSUMPTION for the tutorial hull: 0.5 m/s²).
+  - The thrusters brake planned stops without turning the ship.
+  - Flip and burn is an option chosen from the collision data: when the thrusters cannot stop in time, the ship turns and burns its main drive against its motion. So does an order that needs a hard stop, such as ALL STOP.
+  - **Starting a flip and burn immediately puts the ship at yellow alert.**
 - **Hull specs can be exceeded, at a cost.** A ship may be pushed past its stored limits, but doing so causes general hull damage.
 - **The server simulates at a fixed 20 ticks per second.**
 - **No forced jumps inside a system.** A ship may travel, or simply drift, any distance in normal space. Travel **between** systems requires a jump, through H-Space or J-Space.

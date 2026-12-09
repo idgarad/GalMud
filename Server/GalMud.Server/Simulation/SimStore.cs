@@ -32,7 +32,7 @@ public sealed class SimStore
             """
             SELECT s.id, s.account_id, s.x_km, s.y_km, s.z_km, s.vx_km_s, s.vy_km_s, s.vz_km_s,
                    s.facing_x, s.facing_y, s.facing_z, s.alert, s.hull_stress, s.nav_order::text,
-                   h.id, h.name, h.top_speed_m_s, h.acceleration_m_s2, h.braking_m_s2, h.turn_rate_deg_s, h.collision_radius_km, h.lidar_complexity
+                   h.id, h.name, h.top_speed_m_s, h.acceleration_m_s2, h.thruster_m_s2, h.turn_rate_deg_s, h.collision_radius_km, h.lidar_complexity
             FROM ships s JOIN hulls h ON h.id = s.hull
             WHERE s.system_id = $1
             """, conn))

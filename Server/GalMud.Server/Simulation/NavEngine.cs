@@ -11,10 +11,13 @@ public sealed record PlanResult(bool Valid, IReadOnlyList<string> Notes)
 /// <summary>
 /// The navigation engine (ADR 004). Pure functions over <see cref="SystemState"/>: no I/O, no clock, no locks.
 /// Each tick a ship works out the velocity its order wants, collision avoidance (Channel 0) limits it, and the
-/// hull limits how fast the ship can get there: thrust that cuts its speed is limited by braking power (the
-/// positional thrusters, firing against the direction of travel without turning the ship), and all other thrust
-/// by the main drive's acceleration. Every stop is planned with braking power. Ships are point masses, and facing
-/// follows the motion at the hull's turn rate.
+/// hull limits how fast the ship can get there. Positional thrusters push in any direction without turning the
+/// ship, at a tenth of the main drive or as the hull says. The main drive pushes only along the ship's facing, so
+/// when more than the thrusters is needed the ship turns, at its turn rate, toward where the push is needed.
+/// Planned stops (arrivals, collision avoidance with room to spare) are paced for the thrusters alone, so the ship
+/// keeps its nose forward. When the collision data leaves no room for that, or an order such as ALL STOP needs a
+/// harder stop, the ship flips and burns its main drive against its motion; starting a flip raises the alert to
+/// yellow. Ships are point masses.
 /// </summary>
 public static class NavEngine
 {
@@ -29,8 +32,10 @@ public static class NavEngine
     /// <summary>How long an unconfirmed order waits at green alert, in simulated seconds.</summary>
     public const double PendingLifetimeS = 60;
 
-    // Braking laws use this fraction of the hull's braking power, so there is always some to spare.
-    private const double BrakeFactor = 0.8;
+    // Braking laws pace stops for the positional thrusters with room to spare. Speed follows c·sqrt(2bd), then
+    // the linear law below; where they meet, the needed deceleration peaks at 2c²·b, so c = 0.6 keeps the peak at
+    // 72% of the thrusters and a planned stop never needs the main drive.
+    private const double BrakeFactor = 0.6;
     // Close in, speed falls off linearly (per second) instead of with the square root, so arrival does not chatter.
     private const double LinearGain = 0.5;
     // Radial correction gain of an orbit, per second.
@@ -40,6 +45,10 @@ public static class NavEngine
     private const double OrbitDefaultAccelFraction = 0.5;
     private const double OrbitMaxAccelFraction = 0.9;
     private const double OrbitingToleranceKm = 0.5;
+    // The main drive fires once the ship points within about 25° of where the push is needed.
+    private const double MainDriveConeCos = 0.9;
+    // A push needed more than 135° from the direction of travel is braking: turning for it is a flip and burn.
+    private const double FlipCos = -0.7;
 
     // ---------------------------------------------------------------- planning
 
@@ -192,34 +201,63 @@ public static class NavEngine
 
         foreach (var ship in sys.Ships.Values)
         {
-            var dv = LimitThrust(ship, desired[ship.Id] - ship.VelocityKmS, dt);
+            var (dv, point) = Thrust(ship, desired[ship.Id] - ship.VelocityKmS, dt);
             ship.VelocityKmS += dv;
+            ship.Facing = Turn(ship.Facing, point, ship.Hull.TurnRateRadS * dt);
 
             var top = ship.Hull.TopSpeedKmS;
             var speed = ship.SpeedKmS;
             if (speed > top * (1 + 1e-9)) ship.HullStress += (speed / top - 1) * dt;
 
             ship.PositionKm += ship.VelocityKmS * dt;
-            ship.Facing = Turn(ship.Facing, speed > 1e-9 ? ship.VelocityKmS : desired[ship.Id], ship.Hull.TurnRateRadS * dt);
             UpdatePhase(sys, ship);
             if (speed > 0 || dv.LengthSquared > 0) ship.Dirty = true;
         }
     }
 
     /// <summary>
-    /// The velocity change the hull can make this tick toward <paramref name="want"/>. The part against the
-    /// direction of travel is braking, limited by braking power; the rest is the main drive's.
+    /// The velocity change the ship makes this tick toward <paramref name="need"/>, and where it should point.
+    /// The thrusters alone are used while they are enough, and the ship keeps its heading. Otherwise the ship
+    /// turns toward the need and fires its main drive once it points that way; the thrusters correct the rest,
+    /// but do not add to the main drive along its axis.
     /// </summary>
-    private static Vec3 LimitThrust(ShipState ship, Vec3 want, double dt)
+    private static (Vec3 Dv, Vec3 Point) Thrust(ShipState ship, Vec3 need, double dt)
     {
-        var drive = ship.Hull.AccelerationKmS2 * dt;
+        var thrusters = ship.Hull.ThrusterKmS2 * dt;
+        var size = need.Length;
+        if (size <= thrusters * (1 + 1e-9))
+        {
+            if (ship.FlipAndBurn && size < 1e-12) EndFlip(ship);
+            return (need, ship.Facing);
+        }
+
+        var direction = need / size;
         var speed = ship.SpeedKmS;
-        if (speed < 1e-12) return want.ClampLength(drive);
-        var heading = ship.VelocityKmS / speed;
-        var along = Vec3.Dot(want, heading);
-        if (along >= 0) return want.ClampLength(drive);
-        var brake = heading * Math.Max(along, -ship.Hull.BrakingKmS2 * dt);
-        return brake + (want - heading * along).ClampLength(drive);
+        var braking = speed > 1e-9 && Vec3.Dot(direction, ship.VelocityKmS / speed) < FlipCos;
+        if (braking && !ship.FlipAndBurn)
+        {
+            ship.FlipAndBurn = true;
+            if (ship.Alert == Alert.Green) ship.Alert = Alert.Yellow;
+            ship.Dirty = true;
+        }
+        else if (!braking && ship.FlipAndBurn)
+        {
+            EndFlip(ship);
+        }
+
+        var main = Vec3.Zero;
+        var along = Vec3.Dot(need, ship.Facing);
+        if (along >= MainDriveConeCos * size)
+            main = ship.Facing * Math.Min(along, ship.Hull.AccelerationKmS2 * dt);
+        var rest = need - main;
+        if (main.LengthSquared > 0) rest -= ship.Facing * Math.Max(0, Vec3.Dot(rest, ship.Facing));
+        return (main + rest.ClampLength(thrusters), direction);
+    }
+
+    private static void EndFlip(ShipState ship)
+    {
+        ship.FlipAndBurn = false;
+        ship.Dirty = true;
     }
 
     // Ships with no order and no owner (derelicts) are unpowered: they drift and do not dodge.
@@ -229,7 +267,7 @@ public static class NavEngine
     {
         var order = ship.Order;
         if (order is null) return ship.VelocityKmS; // drifting
-        var a = ship.Hull.BrakingKmS2; // every approach is planned to stop on braking power
+        var a = ship.Hull.ThrusterKmS2; // planned stops are paced for the positional thrusters
         var s = EffectiveSpeedKmS(ship, order);
         switch (order)
         {
@@ -296,7 +334,7 @@ public static class NavEngine
     /// </summary>
     private static Vec3 AvoidCollisions(SystemState sys, ShipState ship, Vec3 want)
     {
-        var a = ship.Hull.BrakingKmS2;
+        var a = ship.Hull.ThrusterKmS2;
         var engaged = false;
 
         void Clamp(Vec3 at, Vec3 velocity, double radius)

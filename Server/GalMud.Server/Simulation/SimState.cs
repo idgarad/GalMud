@@ -42,6 +42,12 @@ public sealed class ShipState
     /// <summary>How many separate times collision avoidance has engaged.</summary>
     public int CasWarnings { get; set; }
 
+    /// <summary>
+    /// Braking harder than the positional thrusters can: the ship turns to burn its main drive against its motion.
+    /// Starting one raises the alert to yellow.
+    /// </summary>
+    public bool FlipAndBurn { get; set; }
+
     /// <summary>Changed since it was last saved.</summary>
     public bool Dirty { get; set; }
 

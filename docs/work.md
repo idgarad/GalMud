@@ -40,7 +40,36 @@
 - **Final run:** 0 warnings. **Client 7 of 7 and server 49 of 49 passed** (`Reports/inc005b_net8.0_20261209141302.trx` and `…141317.trx`).
 - **Real host:** the Test database, kept at version 2, migrated to version 3 on startup. The hull read 5 m/s² acceleration and 2.5 m/s² braking. The saved orbit resumed. `ALERT RED` then `ALL STOP` engaged at once. The server log showed no errors.
 
+**Revision: positional thrusters and flip and burn (2026-12-09, at the project lead's request)**
+
+This replaces the braking-power revision above.
+- **Design:**
+  - Positional thrusters give 1/10 of the main drive's thrust and push in any direction. The main drive pushes only along the ship's facing.
+  - Planned stops brake on the thrusters, with the nose kept forward.
+  - Flip and burn is chosen from the collision data: when the thrusters cannot stop in time, the ship turns and burns its main drive against its motion. So does an order needing a hard stop, such as ALL STOP.
+  - Starting a flip and burn puts the ship at yellow alert at once. Red is not lowered.
+- **Code:**
+  - `Schema004.sql` renames `braking_m_s2` to `thruster_m_s2`, set to acceleration ÷ 10 (0.5 m/s² for the tutorial hull).
+  - `NavEngine` gets the facing-bound main drive and the flip-and-burn decision.
+  - `ShipState.FlipAndBurn`, reported by `COURSE` as `flipAndBurn`.
+- **Tests:**
+  - T49 was rewritten. T40's limit is now a 180° flip plus the main-drive burn. T42 checks `thruster_m_s2`.
+  - Against the old engine, T40, T49 and T37 failed.
+  - First run against the new engine:
+    - A planned arrival flipped for its last few metres. Where the square-root braking law hands over to the linear one, the needed deceleration peaks at 2c²·b, which is 1.28 × thrusters when c = 0.8. c is now 0.6, a 0.72 peak.
+    - Two tests then needed longer runs, because thruster-paced stops are slower. A 5 km GOTO takes about 4 minutes, and a thruster stop from 300 m/s is paced over about 250 km.
+- **Mutation check:** without the yellow-alert step, T49 failed. The code was then restored.
+- **Final run:** 0 warnings. **Client 7 of 7 and server 49 of 49 passed** (`Reports/inc005c_net8.0_20261209142223.trx` and `…142239.trx`). The server suite also passed twice before that.
+- **Real host, Test environment:**
+  - The database migrated from version 3 to version 4 (hull: 5 m/s² main drive, 0.5 m/s² thrusters).
+  - The ship was orbiting at 155 m/s at green. `ALL STOP` was pending, then `CONFIRM`.
+  - On the next poll: `flipAndBurn: true`, alert yellow, 85.9 m/s. Then 2.1 m/s, then stopped. `flipAndBurn` cleared and the alert stayed yellow.
+  - A COURSE in the same connection right after CONFIRM still showed green, because the switch happens on the next tick (within 50 ms).
+  - The server log showed no errors. Afterwards everything was stopped and the data kept.
+
 **Limitations**
+- The alert stays yellow after a flip and burn ends. Lowering it is the player's call.
+- Planned stops on thrusters are slow: about 250 km and 14 minutes from 300 m/s.
 - Simulated time is checked only against itself: engine tests step the engine directly, and the real host was checked by polling, not timed against a clock.
 - Collision avoidance stops a ship in front of an obstacle dead ahead; it does not plan a way around it. Debris fields are excluded.
 - A pending order is not saved, so it is lost when the system freezes. A ship added to the database while its system is active is not simulated until the system next activates.
@@ -49,7 +78,7 @@
 **Outcome.** Ships move. A Warden can order the tutorial ship to orbit the derelict, approach, keep range, go somewhere, hold or stop. Orders pass through the XO and, at green alert, wait for confirmation. The server simulates active home systems at 20 ticks per second within each hull's stored limits, and collision avoidance never lets a ship hit anything. Status is read by polling `COURSE`.
 
 **Acceptance criteria**
-1. **Hull data:** a `hulls` table holds static performance per hull (top speed, acceleration, braking power, turn rate, collision radius, LIDAR complexity). The tutorial hull uses placeholder values (ASSUMPTION): 300 m/s, 5 m/s², 2.5 m/s² braking, 10°/s, 50 m, 10%. Braking power was added at the project lead's request on 2026-12-09: slowing down is limited by it, and every planned stop uses it.
+1. **Hull data:** a `hulls` table holds static performance per hull (top speed, main-drive acceleration, positional thrusters, turn rate, collision radius, LIDAR complexity). The tutorial hull uses placeholder values (ASSUMPTION): 300 m/s, 5 m/s², 0.5 m/s² thrusters (1/10 of the main drive), 10°/s, 50 m, 10%. Braking was revised at the project lead's request on 2026-12-09. Planned stops brake on the thrusters. Flip and burn is used when the collision data, or an order such as ALL STOP, needs more, and it raises the alert to yellow.
 2. **Simulation:** fixed 20 ticks per second, in memory, for each system whose player is present. State is saved about once a second and when the system freezes. A home system freezes when its player has no connection, and resumes, orders included, when the player returns.
 3. **Orders:** `ORBIT <target> AT <km> [SPEED <m/s>]`, `APPROACH <target> [WITHIN <km>]`, `KEEP RANGE <target> <km>`, `GOTO <target> [R <km>]`, `GOTO B<deg> P<deg> R<km>`, `GOTO <x> <y> <z>` (grid, km), `HOLD`, `ALL STOP`, `SPEED <m/s> [OVERRIDE]`. A target is a `LIST`/`SCAN` index or a name.
 4. **Order pipeline**, in this order:
@@ -77,9 +106,9 @@
 | T37 | 3 | Engine: GOTO a point 5 km away, then HOLD after a push | Arrives within 10 m at under 1 m/s; HOLD returns to the anchor point |
 | T38 | 7 | Engine: GOTO a point whose straight path runs through another ship | Distance never below the collision bound; collision avoidance reported at least once |
 | T39 | 5 | Engine: SPEED 400 without and with OVERRIDE | Capped at 300 with no stress; with OVERRIDE reaches 400 and stress rises |
-| T40 | 3 | Engine: ALL STOP from 300 m/s | At rest within the braking time plus 5 s (125 s for the tutorial hull) |
+| T40 | 3 | Engine: ALL STOP from 300 m/s | At rest within a 180° flip plus the main-drive burn plus 5 s (83 s for the tutorial hull) |
 | T41 | 4 | Plan: orbit inside the target's bound; GOTO into a body | Both refused as invalid destinations |
-| T49 | 1, 7 | Engine: braking power | Slows at braking power and speeds up at full acceleration; at top speed, 25 km short of a ship dead ahead, it still stops short; a GOTO arrives without overshooting |
+| T49 | 1, 7 | Engine: thrusters and flip and burn | Thrusters are 1/10 of the main drive. A GOTO arrives without overshooting, without turning, and at green. At top speed 400 km from a ship ahead, collision avoidance stops on the thrusters without flipping. 25 km from a ship ahead, it flips and burns, goes to yellow at once, and stops short. Before the flip completes only the thrusters brake, and red alert stays red |
 | T42 | 1 | Hull table | The tutorial hull has the placeholder values; every ship's hull exists |
 | T43 | 4, 8 | Green alert: ORBIT the beacon, wait, ENGAGE | Pending and not moving; after ENGAGE, engaged and moving; COURSE shows the orbit |
 | T44 | 4 | A second connection confirms; ACCEPT and CONFIRM; nothing pending | Accepted from either connection; `no_pending_order` when nothing waits |

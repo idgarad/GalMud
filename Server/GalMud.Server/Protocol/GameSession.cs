@@ -366,6 +366,7 @@ public sealed class GameSession
             velocityKmS = ship.VelocityKmS.ToArray(),
             facing = ship.Facing.ToArray(),
             cas = new { engaged = ship.CasEngaged, warnings = ship.CasWarnings },
+            flipAndBurn = ship.FlipAndBurn,
             hullStress = ship.HullStress,
         }, Reply.Error(cmd, "ship_not_active", "The ship is not in an active system."));
 
