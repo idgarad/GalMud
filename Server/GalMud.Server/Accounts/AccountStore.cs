@@ -74,6 +74,14 @@ public sealed partial class AccountStore
         return RegisterResult.Created;
     }
 
+    /// <summary>Whether an account with this name exists (names are compared without regard to case).</summary>
+    public async Task<bool> ExistsAsync(string name, CancellationToken ct = default)
+    {
+        await using var cmd = _db.CreateCommand("SELECT EXISTS (SELECT 1 FROM accounts WHERE name_key = lower($1))");
+        cmd.Parameters.AddWithValue(name);
+        return (bool)(await cmd.ExecuteScalarAsync(ct))!;
+    }
+
     /// <summary>
     /// Verifies credentials and picks the ship to connect to: <paramref name="requestedShipId"/> if given
     /// and owned by the account (it then becomes the last ship), otherwise the account's last ship.

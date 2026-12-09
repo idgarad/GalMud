@@ -1,5 +1,55 @@
 # Work authority
 
+## INC-004 · Built-in test users and multi-client connections
+
+**Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09.
+
+**Result (2026-12-09)**
+- Code:
+  - `Accounts/TestUsers.cs`: seeding.
+  - `AccountStore.ExistsAsync`: a check before hashing, so restarts stay fast.
+  - `Program.cs`: seeding after migration.
+  - `appsettings.Development.json` and `appsettings.Test.json`.
+  - The desktop client's `--run` option.
+  - `-As` and `-Run` in `launchclient.ps1`.
+  - Tests: [Server/GalMud.Server.Tests/Inc004Tests.cs](../Server/GalMud.Server.Tests/Inc004Tests.cs). The test host can now set the environment and override settings.
+- Seeding is allowed only in Development and Test (an allowlist), so Staging or a misspelled environment is refused too, not only Production.
+- **Before implementation:** all 5 new tests failed for the expected reasons: logons were refused because the users did not exist, and Production did not refuse to start. The other 36 passed.
+- **One test defect fixed:** T30 counted every ship with hull `tutorial`. The derelict is a broken tutorial ship, so the count doubled. It now counts owned ships only.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc004" --results-directory Reports`: **client 7 of 7 and server 34 of 34 passed.** Results files: `Reports/inc004_net8.0_20261209132612.trx` and `…132623.trx` (local, git-ignored).
+- **Real host, Test environment:**
+  - The server log showed "Test users: 10 created, 0 already present".
+  - `launchclient.ps1 -As TestUser3 -Cli WHERE, SCAN` logged on (password shown masked) and found `contact:1` at 20 km.
+  - 4 desktop clients were opened with `-As TestUser1`, each with a different `-Run` command (WHERE, LIST, SCAN, LIST CHANNEL 0). Their windows were captured with `PrintWindow`. All four were on ship 2, and each showed only its own result: the Ship details, 7 Channel 1 objects, `contact:1` at 20.0 km, and the `channel_restricted` refusal. Each raw log showed `LOGON TestUser1 ********`, so **masking is now also observed on screen** (an INC-003 limitation).
+  - Afterwards the clients were closed and the Test database deleted. The owner's `galmud-dev` was not touched.
+
+**Limitations**
+- The 4 desktop clients were started one after another, so their commands were not exactly simultaneous. Truly concurrent traffic is covered by T32 and T33 on the in-memory test host.
+- An account registered by hand under a test-user name before seeding keeps its own password.
+
+**Outcome.** Development and Test servers always have 10 known test accounts. Several clients connected as the same user at once are tested early, automatically and on a real host, so later work on the console model (product.md, LCI) starts from a proven base.
+
+**Acceptance criteria**
+1. When the setting `GalMud:TestUsers:Enabled` is true, the server creates `TestUser1` to `TestUser10` on startup, if missing, each with a normal home system and tutorial ship. All share the password in `GalMud:TestUsers:Password`. A restart creates nothing new.
+2. The setting is on in `appsettings.Development.json` and `appsettings.Test.json` only. **In Production the server refuses to start if it is on.** The test password is a known, committed value: it protects nothing and must never be used on a reachable server.
+3. One user may be connected from several clients at once. Each client gets the reply to its own command, never another client's, even when commands are sent concurrently.
+4. Clients can act without typing. `launchclient.ps1 -As TestUserN` logs on as a test user. The desktop client and `galmud-cli` accept commands to run once connected (`--run` and `-Run`).
+5. Server and client tests still pass.
+
+**Excluded.** Shared state between a user's clients (shared `LIST` numbers, pushed events, channel subscription): that is the console model, a later increment. Today each connection has its own numbering.
+
+**Stop condition.** All tests pass, the real-host multi-client check has run, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T30 | 1 | Start a server with test users enabled, twice | `TestUser1`..`TestUser10` exist once each, each in its own home system with a tutorial ship, and each can log on with the configured password |
+| T31 | 2 | Start in Production with test users enabled | Startup fails with an error naming the setting. In Development with the setting off, no test user is created |
+| T32 | 3 | TestUser1 on 4 connections: log on concurrently, then send WHERE, LIST, SCAN and LIST CHANNEL 0 at the same moment | Each connection gets the reply for its own command, all for the same ship |
+| T33 | 3 | 4 connections as TestUser1, 25 rounds of mixed commands each, all concurrent; then one disconnects | Every reply matches its own command; the remaining 3 keep working |
+| T34 | 1, 3 | All 10 test users connected at once, each scanning | Each sees one contact (its own derelict) at 20 km |
+
 ## INC-003 · Desktop reference client (minimal)
 
 **Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09.

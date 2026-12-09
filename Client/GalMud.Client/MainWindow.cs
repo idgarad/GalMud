@@ -32,7 +32,8 @@ public sealed class MainWindow : Window
     private int _historyIndex;
     private bool _busy;
 
-    public MainWindow(Uri url, string layoutPath)
+    /// <param name="startupCommands">Sent in order once connected (for scripted and multi-client testing).</param>
+    public MainWindow(Uri url, string layoutPath, IReadOnlyList<string> startupCommands)
     {
         Title = "GalMud reference client";
         Width = 1400;
@@ -71,6 +72,11 @@ public sealed class MainWindow : Window
         {
             _command.Focus();
             await ToggleConnectionAsync();
+            foreach (var command in startupCommands)
+            {
+                if (!_session.IsConnected) break;
+                await RunAsync(() => _session.ExecuteAsync(command));
+            }
         };
         Closed += async (_, _) => await _session.DisposeAsync();
         UpdateConnectionState();

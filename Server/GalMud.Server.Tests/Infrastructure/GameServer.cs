@@ -3,6 +3,7 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.Extensions.Configuration;
 
 namespace GalMud.Server.Tests.Infrastructure;
 
@@ -13,13 +14,29 @@ namespace GalMud.Server.Tests.Infrastructure;
 public sealed class GameServer : WebApplicationFactory<Program>
 {
     private readonly string _connectionString;
+    private readonly string? _environment;
+    private readonly IReadOnlyDictionary<string, string?> _settings;
 
     /// <param name="connectionString">PostgreSQL connection string the server should use.</param>
-    public GameServer(string connectionString) => _connectionString = connectionString;
+    /// <param name="environment">Hosting environment; the test host's default is Development.</param>
+    /// <param name="settings">Configuration overrides, applied after the appsettings files.</param>
+    public GameServer(string connectionString, string? environment = null, IReadOnlyDictionary<string, string?>? settings = null)
+    {
+        _connectionString = connectionString;
+        _environment = environment;
+        _settings = settings ?? new Dictionary<string, string?>();
+    }
 
     /// <inheritdoc />
-    protected override void ConfigureWebHost(IWebHostBuilder builder) =>
+    protected override void ConfigureWebHost(IWebHostBuilder builder)
+    {
         builder.UseSetting("ConnectionStrings:GalMud", _connectionString);
+        if (_environment is not null) builder.UseEnvironment(_environment);
+        builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(_settings));
+    }
+
+    /// <summary>Starts the server now (it otherwise starts on first use), so startup errors surface here.</summary>
+    public void Start() => _ = Server;
 
     /// <summary>Opens a new WebSocket session to the server's game endpoint.</summary>
     public async Task<GameClient> ConnectAsync() => new GameClient(await ConnectSocketAsync());

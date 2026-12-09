@@ -20,6 +20,8 @@ builder.Services.AddSingleton<WorldStore>();
 var app = builder.Build();
 
 await SchemaMigrator.MigrateAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
+await TestUsers.SeedIfEnabledAsync(app.Configuration, app.Environment, app.Services.GetRequiredService<AccountStore>(),
+    app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("GalMud.TestUsers"));
 
 app.UseWebSockets();
 app.Map("/ws", (HttpContext context, AccountStore accounts, WorldStore world, ILogger<GameSession> logger) =>

@@ -18,12 +18,14 @@ Start the server first with `.\launchserver.ps1` (see Server/README.md). Then, f
 .\launchclient.ps1                         # desktop client for the Development server
 .\launchclient.ps1 -Environment Test       # ...for the Test server
 .\launchclient.ps1 -Layout .\my-layout.lua
-.\launchclient.ps1 -Cli 'LOGON <name> <password>', WHERE, SCAN   # run commands through galmud-cli
+.\launchclient.ps1 -As TestUser1 -Run SCAN            # logged on as a built-in test user, then scanning
+.\launchclient.ps1 -As TestUser1 -Cli WHERE, SCAN     # run commands through galmud-cli and print the results
+.\launchclient.ps1 -Cli 'LOGON <name> <password>', WHERE
 .\launchclient.ps1 -Status                 # running desktop clients
 .\launchclient.ps1 -Stop                   # close every desktop client started from this repo
 ```
 
-Several desktop clients can run at once. By hand: `dotnet run --project Client/GalMud.Client -- [--url ws://127.0.0.1:5200/ws] [--layout path\to\layout.lua]`.
+Several desktop clients can run at once, including several as the same user. By hand: `dotnet run --project Client/GalMud.Client -- [--url ws://127.0.0.1:5200/ws] [--layout path\to\layout.lua] [--run "command"]...`; each `--run` command is sent, in order, once connected.
 
 The client connects on start. Type commands in the bottom box (Enter sends, Up/Down recalls), or use the macro buttons. The raw log on the right shows every command sent and every reply exactly as received. The one exception is that passwords in `REGISTER` and `LOGON` are shown as `********`, and the recall history keeps only the masked form.
 

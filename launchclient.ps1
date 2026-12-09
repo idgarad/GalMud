@@ -7,12 +7,16 @@
   (one player can have several consoles). Start the server first with .\launchserver.ps1, using the same
   -Environment. -Url overrides the environment's address.
 
+  Development and Test servers have built-in test users TestUser1 to TestUser10 (Server/README.md).
+  -As TestUserN logs the client on as one of them; -Run adds commands to send once connected.
+
 .EXAMPLE
   .\launchclient.ps1                                   # open a desktop client (Development server)
   .\launchclient.ps1 -Environment Test                 # ...connected to the Test server
   .\launchclient.ps1 -Layout .\my-layout.lua           # with another layout
-  .\launchclient.ps1 -Cli 'LOGON TESTUSER1 <password>', WHERE, SCAN
-                                                       # run commands through galmud-cli and print the results
+  .\launchclient.ps1 -As TestUser1 -Run SCAN           # desktop client logged on as TestUser1, then scanning
+  .\launchclient.ps1 -As TestUser1 -Cli WHERE, SCAN    # run commands through galmud-cli and print the results
+  .\launchclient.ps1 -Cli 'LOGON <name> <password>', WHERE
   .\launchclient.ps1 -Status                           # list running desktop clients
   .\launchclient.ps1 -Stop                             # close every desktop client started from this repo
 #>
@@ -23,7 +27,10 @@ param(
     [Parameter(ParameterSetName = 'Stop')][switch]$Stop,
     [ValidateSet('Development', 'Test')][string]$Environment = 'Development',
     [Parameter(ParameterSetName = 'Desktop')][Parameter(ParameterSetName = 'Cli')][string]$Url,
-    [Parameter(ParameterSetName = 'Desktop')][Parameter(ParameterSetName = 'Cli')][string]$Layout
+    [Parameter(ParameterSetName = 'Desktop')][Parameter(ParameterSetName = 'Cli')][string]$Layout,
+    [Parameter(ParameterSetName = 'Desktop')][Parameter(ParameterSetName = 'Cli')]
+    [ValidatePattern('^TestUser([1-9]|10)$')][string]$As,
+    [Parameter(ParameterSetName = 'Desktop')][string[]]$Run = @()
 )
 
 $ErrorActionPreference = 'Stop'
@@ -78,6 +85,18 @@ function Test-ServerListening {
     return [bool](Get-NetTCPConnection -LocalPort $uri.Port -State Listen -ErrorAction SilentlyContinue)
 }
 
+function Get-TestUserPassword {
+    # The shared test-user password, from the server's settings for this environment.
+    $settings = Join-Path $Repo "Server\GalMud.Server\appsettings.$Environment.json"
+    $password = (Get-Content $settings -Raw | ConvertFrom-Json).GalMud.TestUsers.Password
+    if (-not $password) { throw "No GalMud.TestUsers.Password in $settings." }
+    $password
+}
+
+# Commands to send once connected: the test-user logon first, then -Run (desktop) or -Cli.
+$startup = @()
+if ($As) { $startup += "LOGON $As $(Get-TestUserPassword)" }
+
 $extraArgs = @('--url', $Url)
 if ($Layout) { $extraArgs += @('--layout', (Resolve-Path $Layout).Path) }
 
@@ -105,7 +124,9 @@ switch ($PSCmdlet.ParameterSetName) {
         if (-not (Test-ServerListening)) { Write-Warning "Nothing is listening at $Url. Start the server with .\launchserver.ps1." }
         Invoke-Build $CliProject
         $exe = Find-Output $CliProject 'galmud-cli.exe'
-        & $exe @extraArgs @Cli
+        # Windows PowerShell 5.1 treats a native command's stderr as an error under 'Stop'.
+        $ErrorActionPreference = 'Continue'
+        & $exe @extraArgs @($startup + $Cli)
         exit $LASTEXITCODE
     }
 
@@ -114,8 +135,10 @@ switch ($PSCmdlet.ParameterSetName) {
         Write-Step 'Building the desktop client'
         Invoke-Build $AppProject
         $exe = Find-Output $AppProject 'GalMud.exe'
-        # Start-Process joins arguments with spaces, so quote each one (paths may contain spaces).
-        $proc = Start-Process $exe -ArgumentList ($extraArgs | ForEach-Object { '"' + $_ + '"' }) -PassThru
+        foreach ($command in $startup + $Run) { $extraArgs += @('--run', $command) }
+        # Start-Process joins arguments with spaces, so quote each one (paths and commands contain spaces).
+        $quoted = $extraArgs | ForEach-Object { '"' + ($_ -replace '"', '\"') + '"' }
+        $proc = Start-Process $exe -ArgumentList $quoted -PassThru
         Write-Step "Desktop client started (pid $($proc.Id)). Close it with its window, or: .\launchclient.ps1 -Stop"
     }
 }

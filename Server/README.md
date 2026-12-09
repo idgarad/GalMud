@@ -21,6 +21,12 @@ The easy way, from the repo root (needs Docker; the script starts Docker Desktop
 
 Each environment has its own database (a PostgreSQL container with a Docker volume), so they can run side by side. The script creates the database on first use with a random password, which stays in the container's settings and is passed to the server process only. Starting a server first stops any server from this repo still running in the same environment. Background logs go to `Reports/logs/`. Production is not offered: it needs a deployment design that does not exist yet. Details: `Get-Help .\launchserver.ps1 -Full`.
 
+### Test users
+
+Development and Test servers create **`TestUser1` to `TestUser10`** on startup, if missing, each with its own home system and tutorial ship. They share the password **`galmud-test`** (`GalMud:TestUsers` in `appsettings.Development.json` and `appsettings.Test.json`). That password is public, so the server refuses to start if test users are enabled in any other environment. If you registered one of these names yourself before they existed, it keeps your password.
+
+A user may be connected from several clients at once. Each client gets its own replies; the clients do not yet share state such as `LIST` numbers (the console model is a later increment).
+
 By hand: requires the .NET 8 SDK (or later) and a PostgreSQL server. Pass the connection string through the environment; never commit it.
 
 ```powershell
