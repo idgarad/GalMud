@@ -23,4 +23,9 @@
     <ProjectReference Include="..\GalMud.Client.Core\GalMud.Client.Core.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <!-- The default layout, for tests of what it shows. -->
+    <None Include="..\layouts\*.lua" Link="layouts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>

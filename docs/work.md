@@ -1,5 +1,93 @@
 # Work authority
 
+## Candidates: navigation parity with EVE Online (not authorized)
+
+The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do with a ship's movement, using this setting's physics (product.md, Piloting). These are candidates in a likely order. Each is authorized separately.
+1. **INC-008 WARPTO** (H-Space transit to an object). Authorized, below.
+2. **Bookmarks and other warp targets:** BOOKMARK a location; WARPTO a bookmark, grid coordinates or bearing/pitch/range; ALIGN TO (prepare a warp without jumping).
+3. **Docking:** DOCK and UNDOCK at the station (docking range, the docked state).
+4. **Star gates:** JUMP through a linked gate (J-Space, gate-assisted: no entry speed needed). Using one is the tutorial's graduation.
+5. **Routes and autopilot:** a destination several warps or jumps away, flown automatically. This needs more than one system.
+6. **Later, with other systems:** warping a fleet (delegation), interdiction (the lore has no numbers yet), cloaking, propulsion modules, EX drag, and H-Space terrain (compression that varies along the route).
+
+## INC-008 · WARPTO: H-Space transit to an object
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("we need a WARPTO command to warp us to POIs"). The lead set the model (product.md, Piloting, H-Space transit):
+- align, gain speed and spin up, with entry at any speed;
+- no time scale in-system;
+- 3 cool-EX charges with their own cooldowns;
+- arrival at the safe standoff or at a stated range;
+- 150 km minimum.
+
+**Result (2026-12-09)**
+- **Tests before code:** T63–T67 were written before the API existed. They could not compile, so they were not run before the code.
+- **Mutation checks:** each was caught by a failing test, then reverted, and the file was checked to match the original byte for byte.
+  - Spin-up ignored: T63 and T65 failed.
+  - Alignment ignored: T63 failed.
+  - Ships in transit still avoided: T65 failed.
+  - No charge used: T63 and T65 failed.
+  - Entry speed ignored: T63 failed.
+  - T63 was first written with the nose 90° off the line, which the ship turns through inside the spin-up, so it could not catch a broken alignment check. It was split into an aligned start (tests the spin-up) and a reversed start (tests the alignment) before these checks.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc008" --results-directory Reports`: **client 12 of 12 and server 62 of 62 passed.** Results files: `Reports/inc008_net8.0_20261209164626.trx` and `…164713.trx` (local, git-ignored). The client test project now copies `layouts/*.lua` to its output, as the server tests already did.
+- **Real-host run** (Test environment, galmud-cli as TestUser1):
+  - One session ran `ALERT RED`, `LIST` and `WARPTO 4` (the planet) and stayed connected 45 s. A second session sampled COURSE every 1.7 s:
+    - `aligning`, spin-up 7.1 s left, not yet aligned;
+    - then aligned, with the spin-up counting down to 0;
+    - `in_transit`, with `transitLeftS` 3.6, then 1.9, then 0.2, and EX charges 2 of 3, the next in 178.6 s;
+    - `arrived`, with no warp.
+  - The main session's course window ended with "Phase: arrived" and "EX charges: 2/3, next in 145 s".
+  - The Test server and its database container were then stopped. galmud-dev was left as it was.
+- **Limitations:**
+  - Scan hiding during a transit is tested only with two ships of one account in one system, which T66 sets up by SQL. The game does not yet put two players' ships in one system.
+  - The desktop client was not run for this increment; the course box was checked by T67 and in the CLI's window output.
+
+**Outcome.** A player can warp to any object they can name, watch the ship align, spin up, transit and drop out, and see the EX charges recover.
+
+**Acceptance criteria**
+1. **Hull data.**
+   - The `hulls` table gains `spinup_s`, `ex_charges` and `ex_cooldown_s`. The tutorial hull gets 10 s, 3 and 180 s (ASSUMPTION; placeholders until hull engineering exists).
+   - The server constant for clear-sky H-Space compression is 1.25 × 10⁷ (GalaxyGen11 calibration.md).
+   - Ships save each charge's remaining cooldown, which pauses while the system is frozen, as simulated time does.
+2. **`WARPTO <target> [AT <km>]`** is an order through the order pipeline (pending at green). The arrival point is fixed when the order is given: on the line from the target toward the ship, at the safe standoff (as APPROACH uses) or `<km>` from the target's centre. It is refused when:
+   - the arrival point is not a valid destination: `invalid_destination`;
+   - it is under 150 km from the ship: `warp_too_short`;
+   - no cool-EX charge is ready: `no_ex_charge`, with `readyInS`.
+3. **Aligning.**
+   - The ship turns toward the arrival point and accelerates along the line, up to the order's speed (top speed by default), while the spin-up counts down. Collision avoidance acts as usual.
+   - It enters H-Space once the spin-up is done and the nose is within 5° of the line.
+   - A new order before entry cancels the warp, and no charge is used.
+4. **Transit.**
+   - Entering uses one charge, and that charge's cooldown starts.
+   - The in-frame distance is the C-Space distance ÷ the compression. The ship starts at its speed along the line (0 if moving away), accelerates at the hull's acceleration up to its top speed, and slows to 0 at the end. If it enters too fast to slow in that distance, the transit takes 2 × distance ÷ entry speed.
+   - While in transit:
+     - the ship's position moves along the line in step with the in-frame distance covered;
+     - it is outside C-Space: no collision avoidance acts on it or because of it, and other ships' scans and grid feeds do not show it;
+     - every navigation order, ALL STOP and EMERGENCY STOP included, is refused with `in_transit`. ALERT still works.
+5. **Drop-out.** The ship drops out at the arrival point, at rest, nose along the line. The phase becomes `arrived`, and the order then keeps station there.
+6. **Reports.** COURSE and the `nav` feed carry:
+   - `warp`: null, or `destination`, `phase` (`aligning` or `in_transit`), `spinupLeftS`, `aligned` and `transitLeftS`;
+   - `exCharges`: `ready`, `total` and `nextReadyInS`.
+7. **Client.** The default layout's course box shows the warp state and the charges.
+8. Earlier tests still pass.
+
+**Excluded.**
+- Bookmarks, warping to coordinates or bearings, and ALIGN TO.
+- Gates and docking.
+- Interdiction, EX boiling and a maximum jump length, H-Space terrain, and EX drag.
+- Fleet warps.
+
+**Stop condition.** All tests pass, a real-host run shows a warp from the spawn to the planet with its phases, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T63 | 2–5 | Engine: WARPTO a body 400,000 km away, from rest | Enters H-Space only after ≥ 10 s and within 5° of the line; transit takes the formula's time (about 5 s, ± 1 tick); drops out at the standoff point at rest; `arrived`; one charge used, ready again after 180 s |
+| T64 | 4 | Engine: the transit-time formula | From rest vs at 300 m/s: about 5.0 s vs 0.2 s for 400,000 km; 98 s vs 70 s for 1 AU (± 1 s) |
+| T65 | 3, 4 | Engine: charges, cancelling and leaving C-Space | Three warps use three charges, and a fourth is refused until the first cooldown ends; a new order while aligning cancels the warp with no charge used; a ship parked on the path never makes collision avoidance act during the transit |
+| T66 | 1, 2, 4, 6 | Server: hull columns; WARPTO at green then ENGAGE; COURSE during the warp; under 150 km; inside an obstacle; ALL STOP in transit; charges after a freeze | Columns and values present; `pending` then `aligning`, `in_transit`, `arrived`; `warp_too_short`; `invalid_destination`; `in_transit`; a used charge's remaining cooldown is saved and restored |
+| T67 | 7 | Client: the default layout given `nav` pushes with a warp | The course box shows the warp phase and the charges |
+
 ## INC-007 · Flip and burn for emergencies only
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09.

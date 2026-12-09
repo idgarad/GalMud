@@ -83,7 +83,7 @@ public sealed class GameSession
             "WHERE" => _shipId is { } s1 ? await WhereAsync(cmd, s1, ct) : Reply.NotLoggedOn(cmd),
             "LIST" => _shipId is { } s2 ? await ListAsync(cmd, s2, args, ct) : Reply.NotLoggedOn(cmd),
             "SCAN" => _shipId is { } s3 ? await ScanAsync(cmd, s3, args, ct) : Reply.NotLoggedOn(cmd),
-            "ORBIT" or "APPROACH" or "KEEP" or "GOTO" or "HOLD" or "ALL" or "EMERGENCY" or "SPEED" =>
+            "ORBIT" or "APPROACH" or "KEEP" or "GOTO" or "HOLD" or "ALL" or "EMERGENCY" or "SPEED" or "WARPTO" =>
                 _shipId is { } s4 ? await NavOrderAsync(verb, s4, args, ct) : Reply.NotLoggedOn(cmd),
             "ENGAGE" or "ACCEPT" or "CONFIRM" =>
                 _shipId is { } s5 ? OrderReply(cmd, s5, _orders.Confirm(_accountId, s5)) : Reply.NotLoggedOn(cmd),
@@ -229,7 +229,7 @@ public sealed class GameSession
 
     private const string OrderUsage =
         "Usage: ORBIT <target> AT <km> [SPEED <m/s>] | APPROACH <target> [WITHIN <km>] | KEEP RANGE <target> <km> | " +
-        "GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z> | HOLD | ALL STOP | EMERGENCY STOP | SPEED <m/s> [OVERRIDE].";
+        "GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z> | HOLD | ALL STOP | EMERGENCY STOP | SPEED <m/s> [OVERRIDE] | WARPTO <target> [AT <km>].";
 
     /// <summary>Parses a navigation order and submits it to the order pipeline.</summary>
     private async Task<object> NavOrderAsync(string verb, long shipId, IReadOnlyList<string> args, CancellationToken ct)
@@ -284,6 +284,18 @@ public sealed class GameSession
                 return n == 2 && Word(1, "STOP")
                     ? Submit("emergency stop", shipId, (_, _) => new ReplaceOrder("emergency stop", new StopOrder { Emergency = true }))
                     : Reply.Error("emergency stop", "invalid_arguments", "Usage: EMERGENCY STOP.");
+            case "WARPTO":
+            {
+                const string cmd = "warpto";
+                double? at = null;
+                if (!(n is 2 or 4) || (n == 4 && (!Word(2, "AT") || !TryPositive(args[3], out var km) || (at = km) is null)))
+                    return Reply.Error(cmd, "invalid_arguments", "Usage: WARPTO <target> [AT <km>].");
+                if (await ResolveTargetAsync(args[1], ct) is not { } target) return UnknownTarget(cmd);
+                // The arrival point is fixed now, on the line from the target toward the ship.
+                return Submit(cmd, shipId, (sys, ship) => NavEngine.WarpPoint(sys, ship, target, at) is { } point
+                    ? new ReplaceOrder(cmd, new WarpOrder(target, point, at))
+                    : null);
+            }
             case "SPEED":
             {
                 if (!(n is 2 or 3) || !TryPositive(args[1], out var speed) || (n == 3 && !Word(2, "OVERRIDE")))
@@ -337,7 +349,10 @@ public sealed class GameSession
 
     private object OrderReply(string cmd, long shipId, OrderOutcome outcome)
     {
-        if (outcome.Status == "error") return Reply.Error(cmd, outcome.ErrorCode!, outcome.Message!);
+        if (outcome.Status == "error")
+            return outcome.ReadyInS is { } readyInS
+                ? new { cmd, ok = false, error = new { code = outcome.ErrorCode!, message = outcome.Message!, readyInS } }
+                : Reply.Error(cmd, outcome.ErrorCode!, outcome.Message!);
         var order = outcome.Action is { } action
             ? _sim.WithShip<object?>(shipId, (_, ship) => DescribeAction(ship, action), null)
             : null;
@@ -396,6 +411,20 @@ public sealed class GameSession
             ["cas"] = new { engaged = ship.CasEngaged, warnings = ship.CasWarnings },
             ["flipAndBurn"] = ship.FlipAndBurn,
             ["hullStress"] = ship.HullStress,
+            ["warp"] = ship.Order is WarpOrder { Progress: { Arrived: false } wp } w ? new
+            {
+                destination = w.Target.Label,
+                phase = wp.InTransit ? "in_transit" : "aligning",
+                spinupLeftS = wp.SpinupLeftS,
+                aligned = wp.InTransit || Vec3.Dot(ship.Facing, (w.Point - ship.PositionKm).Normalized(ship.Facing)) >= Math.Cos(5 * Math.PI / 180),
+                transitLeftS = wp.InTransit ? NavEngine.TransitTimeS((w.Point - wp.FromKm).Length, wp.EntrySpeedKmS, ship.Hull) - wp.ElapsedS : (double?)null,
+            } : null,
+            ["exCharges"] = new
+            {
+                ready = NavEngine.ReadyCharges(sys, ship),
+                total = ship.ExReadyAt.Length,
+                nextReadyInS = NavEngine.NextChargeInS(sys, ship),
+            },
         };
 
     // ------------------------------------------------------------------ feeds (INC-006, ADR 005)
@@ -545,6 +574,7 @@ public sealed class GameSession
             KeepRangeOrder k => new { type = k.Type, target = k.Target.Label, rangeKm = k.RangeKm, speedMs, @override = k.Override },
             GotoOrder g => new { type = g.Type, destination = g.Destination, km = g.Point.ToArray(), speedMs, @override = g.Override },
             HoldOrder h => new { type = h.Type, km = h.Anchor?.ToArray() },
+            WarpOrder w => new { type = w.Type, target = w.Target.Label, km = w.Point.ToArray(), atKm = w.AtKm, speedMs, @override = w.Override },
             _ => (object)new { type = order.Type },
         };
     }

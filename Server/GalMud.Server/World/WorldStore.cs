@@ -30,6 +30,9 @@ public sealed class WorldStore
 
     private Vec3 PositionOf(long shipId, Vec3 saved) => _live?.Live(shipId)?.PositionKm ?? saved;
 
+    // A ship in H-Space is outside C-Space: scans do not see it (INC-008).
+    private bool InHSpace(long shipId) => _live?.Live(shipId)?.InTransit == true;
+
     /// <summary>Returns the ship's own fix, or null if the ship does not exist.</summary>
     public async Task<ShipFix?> GetFixAsync(long shipId, CancellationToken ct = default)
     {
@@ -68,6 +71,7 @@ public sealed class WorldStore
         while (await r.ReadAsync(ct))
         {
             var id = r.GetInt64(0);
+            if (InHSpace(id)) continue;
             var at = PositionOf(id, new Vec3(r.GetDouble(1), r.GetDouble(2), r.GetDouble(3)));
             if ((at - observerKm).LengthSquared <= rangeKm * rangeKm) list.Add(new PassiveContact(id, at));
         }
@@ -88,6 +92,7 @@ public sealed class WorldStore
         while (await r.ReadAsync(ct))
         {
             var id = r.GetInt64(0);
+            if (InHSpace(id)) continue;
             list.Add(new PassiveContact(id, PositionOf(id, new Vec3(r.GetDouble(1), r.GetDouble(2), r.GetDouble(3)))));
         }
         return list;

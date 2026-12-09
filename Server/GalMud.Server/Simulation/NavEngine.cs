@@ -3,9 +3,17 @@ using GalMud.Server.World;
 namespace GalMud.Server.Simulation;
 
 /// <summary>Result of planning an order: whether it can be flown, and notes such as a capped speed.</summary>
-public sealed record PlanResult(bool Valid, IReadOnlyList<string> Notes)
+/// <summary>
+/// The outcome of planning an order. Refused with no <see cref="Code"/> means not a valid destination, which is
+/// reported without a cause; a <see cref="Code"/> is a refusal the crew can explain.
+/// </summary>
+public sealed record PlanResult(bool Valid, IReadOnlyList<string> Notes, string? Code = null, string? Message = null,
+    double? ReadyInS = null)
 {
     public static readonly PlanResult Invalid = new(false, Array.Empty<string>());
+
+    public static PlanResult Refused(string code, string message, double? readyInS = null) =>
+        new(false, Array.Empty<string>(), code, message, readyInS);
 }
 
 /// <summary>
@@ -51,6 +59,13 @@ public static class NavEngine
     // A push needed more than 135° from the direction of travel is braking: turning for it is a flip and burn.
     private const double FlipCos = -0.7;
 
+    /// <summary>Clear-sky H-Space compression (GalaxyGen11 calibration.md): C-Space distance over in-frame distance.</summary>
+    public const double HSpaceCompression = 1.25e7;
+    /// <summary>The shortest warp allowed: closer than this, fly there.</summary>
+    public const double MinWarpKm = 150;
+    // A warp enters H-Space once the nose is within 5° of the line to the arrival point.
+    private static readonly double WarpAlignCos = Math.Cos(5 * Math.PI / 180);
+
     // ---------------------------------------------------------------- planning
 
     /// <summary>
@@ -62,6 +77,18 @@ public static class NavEngine
         var notes = new List<string>();
         switch (action)
         {
+            case ReplaceOrder { Order: WarpOrder w }:
+            {
+                if (!Valid(sys, ship, w)) return PlanResult.Invalid;
+                if ((w.Point - ship.PositionKm).Length < MinWarpKm)
+                    return PlanResult.Refused("warp_too_short",
+                        $"Too close to warp: the arrival point is under {MinWarpKm:0} km away. Fly there instead.");
+                if (ReadyCharges(sys, ship) == 0 && NextChargeInS(sys, ship) is { } wait)
+                    return PlanResult.Refused("no_ex_charge", $"No cool EX charge is ready. The next is ready in {Math.Ceiling(wait):0} s.", wait);
+                SpeedNotes(ship, w, notes);
+                return new PlanResult(true, notes);
+            }
+
             case ReplaceOrder r:
                 if (!Valid(sys, ship, r.Order)) return PlanResult.Invalid;
                 SpeedNotes(ship, r.Order, notes);
@@ -88,6 +115,8 @@ public static class NavEngine
                 (g.Point - b.PositionKm).Length >= b.RadiusKm + ship.Hull.CollisionRadiusKm + CasMarginKm),
             KeepRangeOrder k => TargetUsable(sys, ship, k.Target, k.RangeKm),
             OrbitOrder o => TargetUsable(sys, ship, o.Target, o.RadiusKm),
+            WarpOrder w => TargetUsable(sys, ship, w.Target, w.AtKm ?? DefaultStandoffKm(sys, ship, w.Target))
+                && sys.Bodies.All(b => (w.Point - b.PositionKm).Length >= b.RadiusKm + ship.Hull.CollisionRadiusKm + CasMarginKm),
             _ => false,
         };
     }
@@ -132,6 +161,36 @@ public static class NavEngine
     public static double DefaultStandoffKm(SystemState sys, ShipState ship, TargetRef target) =>
         sys.RadiusOf(target) + ship.Hull.CollisionRadiusKm + CasMarginKm + 1.0;
 
+    /// <summary>
+    /// Where a warp to <paramref name="target"/> drops out: on the line from the target toward the ship, at
+    /// <paramref name="atKm"/> from its centre or at the safe standoff. Null if the target is not in the system.
+    /// </summary>
+    public static Vec3? WarpPoint(SystemState sys, ShipState ship, TargetRef target, double? atKm)
+    {
+        if (sys.PositionOf(target) is not { } t) return null;
+        var range = atKm ?? DefaultStandoffKm(sys, ship, target);
+        return t + (ship.PositionKm - t).Normalized(Vec3.UnitX) * range;
+    }
+
+    /// <summary>How many cool-EX charges are ready now.</summary>
+    public static int ReadyCharges(SystemState sys, ShipState ship) => ship.ExReadyAt.Count(t => t <= sys.Time + 1e-9);
+
+    /// <summary>Seconds until the next used charge is ready, or null if none is cooling.</summary>
+    public static double? NextChargeInS(SystemState sys, ShipState ship)
+    {
+        var cooling = ship.ExReadyAt.Where(t => t > sys.Time + 1e-9).ToList();
+        return cooling.Count == 0 ? null : cooling.Min() - sys.Time;
+    }
+
+    /// <summary>
+    /// Seconds an H-Space transit takes over <paramref name="distanceKm"/> of C-Space (GalaxyGen11 model, no time
+    /// scale in-system): the in-frame distance is the C-Space distance over the compression; the ship starts at
+    /// its speed along the line, accelerates at the hull's acceleration up to its top speed, and slows to 0 at the
+    /// end. Entering too fast to slow in that distance takes 2 × distance ÷ entry speed.
+    /// </summary>
+    public static double TransitTimeS(double distanceKm, double entrySpeedKmS, HullSpec hull) =>
+        TransitProfile.For(distanceKm, entrySpeedKmS, hull).Total;
+
     // An orbit at speed s and radius r needs s²/r of acceleration; keep a margin for corrections.
     private static double OrbitSpeedLimit(ShipState ship, double radiusKm) =>
         Math.Sqrt(OrbitMaxAccelFraction * ship.Hull.AccelerationKmS2 * radiusKm);
@@ -148,6 +207,9 @@ public static class NavEngine
                 break;
             case ReplaceOrder { Order: OrbitOrder o }:
                 ship.Order = o with { Plane = o.Plane ?? NewPlane(sys, ship, o) };
+                break;
+            case ReplaceOrder { Order: WarpOrder w }:
+                ship.Order = w with { Progress = w.Progress ?? new WarpProgress { SpinupLeftS = ship.Hull.SpinupS } };
                 break;
             case ReplaceOrder r:
                 ship.Order = r.Order;
@@ -168,6 +230,9 @@ public static class NavEngine
         GotoOrder => "transit",
         KeepRangeOrder => "closing",
         OrbitOrder => "approaching",
+        WarpOrder { Progress.Arrived: true } => "arrived",
+        WarpOrder { Progress.InTransit: true } => "in_transit",
+        WarpOrder => "aligning",
         _ => "idle",
     };
 
@@ -196,13 +261,22 @@ public static class NavEngine
                 ship.Pending = null;
                 ship.Dirty = true;
             }
+            if (ship.InTransit) continue; // outside C-Space
             var want = Desired(sys, ship, dt);
             desired[ship.Id] = Powered(ship) ? AvoidCollisions(sys, ship, want) : want;
         }
 
         foreach (var ship in sys.Ships.Values)
         {
+            if (ship.Order is WarpOrder { Progress: { InTransit: true } transit } inWarp)
+            {
+                AdvanceTransit(ship, inWarp, transit, dt);
+                continue;
+            }
+
             var (dv, point) = Thrust(ship, desired[ship.Id] - ship.VelocityKmS, dt);
+            // A warp that is aligning points the nose down the line, whatever the push needs.
+            if (ship.Order is WarpOrder { Progress: { Arrived: false } } aligning) point = aligning.Point - ship.PositionKm;
             ship.VelocityKmS += dv;
             ship.Facing = Turn(ship.Facing, point, ship.Hull.TurnRateRadS * dt);
 
@@ -211,6 +285,7 @@ public static class NavEngine
             if (speed > top * (1 + 1e-9)) ship.HullStress += (speed / top - 1) * dt;
 
             ship.PositionKm += ship.VelocityKmS * dt;
+            if (ship.Order is WarpOrder { Progress: { Arrived: false } progress } warp) Align(sys, ship, warp, progress, dt);
             UpdatePhase(sys, ship);
             if (speed > 0 || dv.LengthSquared > 0) ship.Dirty = true;
         }
@@ -259,6 +334,102 @@ public static class NavEngine
         return (main + rest.ClampLength(thrusters), direction);
     }
 
+    // ---------------------------------------------------------------- H-Space (INC-008)
+
+    // Counts down the spin-up; once it is done and the nose is on the line, uses a cool-EX charge and enters
+    // H-Space. Without a ready charge the ship keeps aligning until one is.
+    private static void Align(SystemState sys, ShipState ship, WarpOrder warp, WarpProgress progress, double dt)
+    {
+        progress.SpinupLeftS = Math.Max(0, progress.SpinupLeftS - dt);
+        var line = warp.Point - ship.PositionKm;
+        var dir = line.Normalized(ship.Facing);
+        if (progress.SpinupLeftS > 1e-9 || Vec3.Dot(ship.Facing, dir) < WarpAlignCos) return;
+        var charge = Array.FindIndex(ship.ExReadyAt, t => t <= sys.Time + 1e-9);
+        if (charge < 0) return;
+
+        ship.ExReadyAt[charge] = sys.Time + ship.Hull.ExCooldownS;
+        progress.InTransit = true;
+        progress.FromKm = ship.PositionKm;
+        progress.EntrySpeedKmS = Math.Clamp(Vec3.Dot(ship.VelocityKmS, dir), 0, ship.Hull.TopSpeedKmS);
+        progress.ElapsedS = 0;
+        ship.VelocityKmS = dir * progress.EntrySpeedKmS; // the actual speed, inside the frame
+        ship.CasEngaged = false;
+        if (ship.FlipAndBurn) EndFlip(ship);
+        ship.Phase = "in_transit";
+        ship.Dirty = true;
+    }
+
+    // Moves a ship through H-Space. Its C-Space position follows the in-frame distance covered; its velocity is
+    // its actual speed inside the frame. At the end it drops out at the arrival point, at rest.
+    private static void AdvanceTransit(ShipState ship, WarpOrder warp, WarpProgress progress, double dt)
+    {
+        progress.ElapsedS += dt;
+        var line = warp.Point - progress.FromKm;
+        var dir = line.Normalized(ship.Facing);
+        var profile = TransitProfile.For(line.Length, progress.EntrySpeedKmS, ship.Hull);
+        if (progress.ElapsedS >= profile.Total - 1e-9)
+        {
+            ship.PositionKm = warp.Point;
+            ship.VelocityKmS = Vec3.Zero;
+            ship.Facing = dir;
+            progress.InTransit = false;
+            progress.Arrived = true;
+            ship.Phase = "arrived";
+        }
+        else
+        {
+            ship.PositionKm = progress.FromKm + dir * (line.Length * profile.Covered(progress.ElapsedS) / profile.DistanceKm);
+            ship.VelocityKmS = dir * profile.Speed(progress.ElapsedS);
+        }
+        ship.Dirty = true;
+    }
+
+    /// <summary>
+    /// Motion inside H-Space along a straight line: from the entry speed up at a rate to a peak, a cruise, then down
+    /// to 0. Distances are in-frame km.
+    /// </summary>
+    private readonly record struct TransitProfile(double DistanceKm, double V0, double Peak, double Up, double Down,
+        double T1, double T2, double T3)
+    {
+        public double Total => T1 + T2 + T3;
+
+        public static TransitProfile For(double cSpaceKm, double entrySpeedKmS, HullSpec hull)
+        {
+            var d = Math.Max(cSpaceKm, 0) / HSpaceCompression;
+            var a = hull.AccelerationKmS2;
+            var top = hull.TopSpeedKmS;
+            var v0 = Math.Clamp(entrySpeedKmS, 0, top);
+            if (d < 1e-15) return new(0, 0, 0, a, a, 0, 0, 0);
+            // Too fast to slow down at the hull's rate within the distance: slow evenly to 0 over it.
+            if (v0 > 0 && v0 * v0 / (2 * a) >= d) return new(d, v0, v0, a, v0 * v0 / (2 * d), 0, 0, 2 * d / v0);
+            var peak = Math.Min(top, Math.Sqrt((2 * a * d + v0 * v0) / 2));
+            var t1 = (peak - v0) / a;
+            var d1 = (peak * peak - v0 * v0) / (2 * a);
+            var d3 = peak * peak / (2 * a);
+            return new(d, v0, peak, a, a, t1, Math.Max(0, d - d1 - d3) / peak, peak / a);
+        }
+
+        public double Covered(double t)
+        {
+            if (t <= 0) return 0;
+            if (t >= Total) return DistanceKm;
+            if (t < T1) return V0 * t + Up * t * t / 2;
+            var d1 = V0 * T1 + Up * T1 * T1 / 2;
+            if (t < T1 + T2) return d1 + Peak * (t - T1);
+            var tau = t - T1 - T2;
+            return Math.Min(DistanceKm, d1 + Peak * T2 + Peak * tau - Down * tau * tau / 2);
+        }
+
+        public double Speed(double t)
+        {
+            if (t <= 0) return V0;
+            if (t >= Total) return 0;
+            if (t < T1) return V0 + Up * t;
+            if (t < T1 + T2) return Peak;
+            return Math.Max(0, Peak - Down * (t - T1 - T2));
+        }
+    }
+
     private static void EndFlip(ShipState ship)
     {
         ship.FlipAndBurn = false;
@@ -290,6 +461,11 @@ public static class NavEngine
             }
             case OrbitOrder o:
                 return Orbit(sys, ship, o, s, dt);
+            case WarpOrder w:
+                // Aligning: gain speed down the line. Dropped out: keep station at the arrival point.
+                return w.Progress is { Arrived: true }
+                    ? Toward(ship.PositionKm, w.Point, s, a)
+                    : (w.Point - ship.PositionKm).Normalized(ship.Facing) * s;
             default:
                 return Vec3.Zero;
         }
@@ -363,8 +539,9 @@ public static class NavEngine
             }
         }
 
+        // A ship in H-Space is outside C-Space: nothing to avoid.
         foreach (var other in sys.Ships.Values)
-            if (other.Id != ship.Id) Clamp(other.PositionKm, other.VelocityKmS, other.Hull.CollisionRadiusKm);
+            if (other.Id != ship.Id && !other.InTransit) Clamp(other.PositionKm, other.VelocityKmS, other.Hull.CollisionRadiusKm);
         foreach (var body in sys.Bodies)
             Clamp(body.PositionKm, Vec3.Zero, body.RadiusKm);
 
@@ -385,6 +562,7 @@ public static class NavEngine
                 && Math.Abs((ship.PositionKm - t).Length - k.RangeKm) < ArriveToleranceKm ? "at_range" : "closing",
             OrbitOrder o => sys.PositionOf(o.Target) is { } c
                 && Math.Abs((ship.PositionKm - c).Length - o.RadiusKm) < OrbitingToleranceKm ? "orbiting" : "approaching",
+            WarpOrder => ship.Phase, // set by Align and AdvanceTransit
             _ => ship.SpeedKmS < 1e-9 ? "idle" : "drifting",
         };
         if (phase != ship.Phase)

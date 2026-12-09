@@ -64,6 +64,7 @@ local function describe_order(o)
   if o.target then text = text .. " " .. o.target end
   if o.radiusKm then text = text .. string.format(" at %.1f km", o.radiusKm) end
   if o.rangeKm then text = text .. string.format(" range %.1f km", o.rangeKm) end
+  if o.atKm then text = text .. string.format(" at %.1f km", o.atKm) end
   if o.destination then text = text .. " to " .. o.destination end
   if o.speedMs then text = text .. string.format(", %.0f m/s", o.speedMs) end
   if o.override then text = text .. " OVERRIDE" end
@@ -82,9 +83,24 @@ local function course_text(c)
   if c.pending then
     lines[#lines + 1] = string.format("Pending: %s (%s) - confirm within %.0f s", c.pending.verb, describe_order(c.pending.order), c.pending.expiresInS)
   end
+  if c.warp then
+    local w = c.warp
+    if w.phase == "in_transit" then
+      lines[#lines + 1] = string.format("Warp:    IN H-SPACE to %s, drop-out in %.1f s", w.destination, w.transitLeftS)
+    else
+      lines[#lines + 1] = string.format("Warp:    aligning to %s, spin-up %.1f s, %s", w.destination, w.spinupLeftS,
+        w.aligned and "aligned" or "turning")
+    end
+  end
   if c.flipAndBurn then lines[#lines + 1] = "FLIP AND BURN" end
   if c.cas.engaged then lines[#lines + 1] = "COLLISION AVOIDANCE ACTIVE" end
   lines[#lines + 1] = string.format("CAS warnings: %d   Hull stress: %.2f", c.cas.warnings, c.hullStress)
+  if c.exCharges then
+    local ex = c.exCharges
+    local text = string.format("EX charges: %d/%d", ex.ready, ex.total)
+    if ex.nextReadyInS then text = text .. string.format(", next in %.0f s", ex.nextReadyInS) end
+    lines[#lines + 1] = text
+  end
   return table.concat(lines, "\n")
 end
 

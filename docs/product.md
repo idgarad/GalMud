@@ -189,6 +189,13 @@ Grounded in CX-017 (Navigation) and CX-013 (Conventional Space).
 - **Hull specs can be exceeded, at a cost.** A ship may be pushed past its stored limits, but doing so causes general hull damage.
 - **The server simulates at a fixed 20 ticks per second.**
 - **No forced jumps inside a system.** A ship may travel, or simply drift, any distance in normal space. Travel **between** systems requires a jump, through H-Space or J-Space.
+- **H-Space transit inside a system: WARPTO** (project lead, 2026-12-09). The aim is parity with EVE Online in what a pilot can do with a ship's movement, using this setting's physics. The physics follows the GalaxyGen11 model (docs/calibration.md, exotic-matter.md, coupling-system.md), which supersedes the older CX-013 numbers:
+  - Space is compressed in H-Space (clear-sky compression about 1.25 × 10⁷). Inside it the ship moves at its actual speed, within its sublight top speed, so the time taken comes from the ship's own speed and acceleration.
+  - **Before the jump the ship aligns, gains speed and spins up.** It turns toward the destination and accelerates along the line while the EX heats to operating temperature (the spin-up). It may enter H-Space at any speed, even 0, and keeps accelerating inside; entering at speed shortens the transit.
+  - **No time scale in-system.** Transit times are real seconds from that kinematics. The 1 game-hour = 1 real-minute scale is kept for interstellar J-Space later.
+  - **Star gate jumps** (later) need no entry speed: for transit time, a gated ship counts as at full acceleration at once.
+  - **Repeat jumps are limited by EX cooling.** In the GalaxyGen11 model the EX heats while it holds the field, and boiling limits a jump's length. For gameplay, a hull carries cool-EX charges, 3 for now, each with its own cooldown.
+  - **A warp ends at the object's safe standoff,** or at a stated range from it, and is refused under 150 km (fly there instead).
 - **Alert status gates orders.** Unless the ship is at yellow or red alert, an order must be authorised with a confirming command (accept, engage or confirm) before it is carried out. At yellow or red alert, orders take effect at once.
 - **A home system freezes when its player is not present.**
 - **Every order from the Warden goes through the XO**, who delegates it to the other officers and crew. In the lore the XO is a check on the Warden: the XO and crew are not obliged to follow an illegal order. **This is the diegetic enforcement of server rules**, such as PvP only in permitted locations.

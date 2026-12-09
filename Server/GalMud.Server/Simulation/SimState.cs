@@ -17,6 +17,7 @@ public sealed class ShipState
         AccountId = accountId;
         Hull = hull;
         PositionKm = positionKm;
+        ExReadyAt = new double[hull.ExCharges];
     }
 
     public long Id { get; }
@@ -47,6 +48,15 @@ public sealed class ShipState
     /// Starting one raises the alert to yellow.
     /// </summary>
     public bool FlipAndBurn { get; set; }
+
+    /// <summary>
+    /// Simulated time at which each cool-EX charge is ready again; at or before <see cref="SystemState.Time"/>
+    /// means ready. One entry per charge of the hull.
+    /// </summary>
+    public double[] ExReadyAt { get; set; } = Array.Empty<double>();
+
+    /// <summary>In H-Space, outside C-Space.</summary>
+    public bool InTransit => Order is WarpOrder { Progress.InTransit: true };
 
     /// <summary>Changed since it was last saved.</summary>
     public bool Dirty { get; set; }

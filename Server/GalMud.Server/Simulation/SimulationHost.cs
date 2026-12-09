@@ -2,8 +2,8 @@ using GalMud.Server.World;
 
 namespace GalMud.Server.Simulation;
 
-/// <summary>A ship's live kinematics, as the simulation has them now.</summary>
-public sealed record LiveShip(Vec3 PositionKm, Vec3 VelocityKmS);
+/// <summary>A ship's live kinematics, as the simulation has them now. A ship in H-Space is outside C-Space.</summary>
+public sealed record LiveShip(Vec3 PositionKm, Vec3 VelocityKmS, bool InTransit = false);
 
 /// <summary>Read access to live ship positions, for reports that would otherwise show the last save.</summary>
 public interface ILiveShips
@@ -93,7 +93,7 @@ public sealed class SimulationHost : BackgroundService, ILiveShips
                     var sys = _systems[systemId];
                     _systems.Remove(systemId);
                     foreach (var id in sys.Ships.Keys) _shipSystems.Remove(id);
-                    snapshot = sys.Ships.Values.Select(Snapshot).ToList();
+                    snapshot = sys.Ships.Values.Select(s => Snapshot(sys, s)).ToList();
                 }
                 await _store.SaveAsync(snapshot);
                 _logger.LogInformation("System {System} frozen.", systemId);
@@ -126,7 +126,7 @@ public sealed class SimulationHost : BackgroundService, ILiveShips
 
     /// <inheritdoc />
     public LiveShip? Live(long shipId) =>
-        WithShip<LiveShip?>(shipId, (_, s) => new LiveShip(s.PositionKm, s.VelocityKmS), null);
+        WithShip<LiveShip?>(shipId, (_, s) => new LiveShip(s.PositionKm, s.VelocityKmS, s.InTransit), null);
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -174,7 +174,7 @@ public sealed class SimulationHost : BackgroundService, ILiveShips
         {
             lock (_lock)
             {
-                snapshot = _systems.Values.SelectMany(s => s.Ships.Values).Where(s => s.Dirty).Select(Snapshot).ToList();
+                snapshot = _systems.Values.SelectMany(sys => sys.Ships.Values.Where(s => s.Dirty).Select(s => Snapshot(sys, s))).ToList();
             }
             await _store.SaveAsync(snapshot);
         }
@@ -195,9 +195,11 @@ public sealed class SimulationHost : BackgroundService, ILiveShips
     }
 
     // Call under _lock.
-    private static ShipSnapshot Snapshot(ShipState s)
+    private static ShipSnapshot Snapshot(SystemState sys, ShipState s)
     {
         s.Dirty = false;
-        return new ShipSnapshot(s.Id, s.PositionKm, s.VelocityKmS, s.Facing, s.Alert, s.HullStress, s.Order?.ToJson());
+        // Charges are saved as time left, since simulated time restarts when the system is next loaded.
+        var left = s.ExReadyAt.Select(t => Math.Max(0, t - sys.Time)).ToArray();
+        return new ShipSnapshot(s.Id, s.PositionKm, s.VelocityKmS, s.Facing, s.Alert, s.HullStress, s.Order?.ToJson(), left);
     }
 }

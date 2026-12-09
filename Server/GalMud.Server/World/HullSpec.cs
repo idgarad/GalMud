@@ -12,7 +12,10 @@ public sealed record HullSpec(
     double ThrusterMs2,
     double TurnRateDegS,
     double CollisionRadiusKm,
-    double LidarComplexity)
+    double LidarComplexity,
+    double SpinupS = 10,
+    int ExCharges = 3,
+    double ExCooldownS = 180)
 {
     public double TopSpeedKmS => TopSpeedMs / 1000;
     public double AccelerationKmS2 => AccelerationMs2 / 1000;
@@ -23,6 +26,9 @@ public sealed record HullSpec(
     public double ThrusterKmS2 => ThrusterMs2 / 1000;
     public double TurnRateRadS => TurnRateDegS * Math.PI / 180;
 
-    /// <summary>The tutorial hull's placeholder values (Schema002.sql to Schema004.sql). For tests that need no database.</summary>
+    // H-Space (INC-008): SpinupS is how long the EX takes to reach operating temperature before a phase jump;
+    // the hull carries ExCharges of cool EX, each unusable for ExCooldownS after a jump (product.md, Piloting).
+
+    /// <summary>The tutorial hull's placeholder values (Schema002.sql to Schema005.sql). For tests that need no database.</summary>
     public static readonly HullSpec Tutorial = new("tutorial", "Tutorial Vessel", 300, 5, 0.5, 10, 0.05, 0.10);
 }

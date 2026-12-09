@@ -15,9 +15,10 @@ public interface IOrderRule
 
 /// <summary>The outcome of an order or a confirmation. <see cref="Status"/> is "pending", "engaged" or "error".</summary>
 public sealed record OrderOutcome(string Status, PendingAction? Action, IReadOnlyList<string> Notes,
-    string? ErrorCode = null, string? Message = null)
+    string? ErrorCode = null, string? Message = null, double? ReadyInS = null)
 {
-    public static OrderOutcome Error(string code, string message) => new("error", null, Array.Empty<string>(), code, message);
+    public static OrderOutcome Error(string code, string message, double? readyInS = null) =>
+        new("error", null, Array.Empty<string>(), code, message, readyInS);
 }
 
 /// <summary>
@@ -44,6 +45,7 @@ public sealed class OrderPipeline
         _host.WithShip(shipId, (sys, ship) =>
         {
             if (!Granted(accountId, ship)) return NotPermitted;
+            if (ship.InTransit) return InTransit;
             var action = build(sys, ship);
             if (action is null) return OrderOutcome.Error("unknown_target", "No such target in this system.");
             if (action is ChangeSpeed && ship.Order is null or StopOrder)
@@ -52,7 +54,7 @@ public sealed class OrderPipeline
             if (Check(accountId, sys, ship, action) is { } refused) return refused;
 
             var plan = NavEngine.Plan(sys, ship, action);
-            if (!plan.Valid) return InvalidDestination;
+            if (!plan.Valid) return Refused(plan);
 
             // An emergency stop cannot wait for ENGAGE: it takes effect at any alert.
             var emergency = action is ReplaceOrder { Order: StopOrder { Emergency: true } };
@@ -73,12 +75,13 @@ public sealed class OrderPipeline
         {
             if (!Granted(accountId, ship)) return NotPermitted;
             if (ship.Pending is not { } action) return OrderOutcome.Error("no_pending_order", "No order is waiting for confirmation.");
+            if (ship.InTransit) return InTransit;
             ship.Pending = null;
             ship.Dirty = true;
 
             if (Check(accountId, sys, ship, action) is { } refused) return refused;
             var plan = NavEngine.Plan(sys, ship, action);
-            if (!plan.Valid) return InvalidDestination;
+            if (!plan.Valid) return Refused(plan);
             NavEngine.Engage(sys, ship, action);
             return new OrderOutcome("engaged", action, plan.Notes);
         }, NotActive);
@@ -109,6 +112,13 @@ public sealed class OrderPipeline
 
     private static readonly OrderOutcome NotPermitted =
         OrderOutcome.Error("not_permitted", "You do not command this ship.");
+
+    private static OrderOutcome Refused(PlanResult plan) =>
+        plan.Code is null ? InvalidDestination : OrderOutcome.Error(plan.Code, plan.Message ?? plan.Code, plan.ReadyInS);
+
+    // A ship in H-Space cannot change course until it drops out.
+    private static readonly OrderOutcome InTransit =
+        OrderOutcome.Error("in_transit", "The ship is in H-Space and cannot change course until it drops out.");
 
     // No cause is given: the crew does not say what makes the destination invalid.
     private static readonly OrderOutcome InvalidDestination =

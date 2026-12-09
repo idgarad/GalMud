@@ -23,6 +23,7 @@ public sealed record TargetRef(TargetKind Kind, long Id, string Label);
 [JsonDerivedType(typeof(GotoOrder), "goto")]
 [JsonDerivedType(typeof(KeepRangeOrder), "keep_range")]
 [JsonDerivedType(typeof(OrbitOrder), "orbit")]
+[JsonDerivedType(typeof(WarpOrder), "warp")]
 public abstract record NavOrder
 {
     public double? SpeedMs { get; init; }
@@ -55,6 +56,7 @@ public abstract record NavOrder
             "goto" => typeof(GotoOrder),
             "keep_range" or "approach" => typeof(KeepRangeOrder),
             "orbit" => typeof(OrbitOrder),
+            "warp" => typeof(WarpOrder),
             var other => throw new JsonException($"Unknown navigation order type '{other}'."),
         };
         return (NavOrder?)doc.RootElement.Deserialize(type, Json);
@@ -98,6 +100,35 @@ public sealed record OrbitOrder(TargetRef Target, double RadiusKm, int Seed) : N
 {
     protected override string ReportName => "orbit";
     public OrbitPlane? Plane { get; init; }
+}
+
+/// <summary>
+/// WARPTO: an H-Space transit to <see cref="Point"/>, fixed when the order is given: on the line from the target
+/// toward the ship, at the safe standoff or <see cref="AtKm"/> from the target's centre. The ship aligns and spins
+/// up, transits, drops out at rest and then keeps station there. <see cref="Progress"/> is filled in when the
+/// order takes effect.
+/// </summary>
+public sealed record WarpOrder(TargetRef Target, Vec3 Point, double? AtKm) : NavOrder
+{
+    protected override string ReportName => "warp";
+    public WarpProgress? Progress { get; init; }
+}
+
+/// <summary>The moving state of a warp. Mutated by the engine each tick.</summary>
+public sealed class WarpProgress
+{
+    /// <summary>Seconds until the EX reaches operating temperature.</summary>
+    public double SpinupLeftS { get; set; }
+    /// <summary>In H-Space: outside C-Space, untouched by collision avoidance and unseen by scans.</summary>
+    public bool InTransit { get; set; }
+    /// <summary>Dropped out at the arrival point.</summary>
+    public bool Arrived { get; set; }
+    /// <summary>Where the ship entered H-Space.</summary>
+    public Vec3 FromKm { get; set; }
+    /// <summary>The ship's speed along the line when it entered (km/s, not negative).</summary>
+    public double EntrySpeedKmS { get; set; }
+    /// <summary>Seconds since it entered.</summary>
+    public double ElapsedS { get; set; }
 }
 
 /// <summary>The moving state of a coverage orbit. Mutated by the engine each tick.</summary>
