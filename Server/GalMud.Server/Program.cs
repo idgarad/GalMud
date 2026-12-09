@@ -1,6 +1,7 @@
 using GalMud.Server.Accounts;
 using GalMud.Server.Data;
 using GalMud.Server.Protocol;
+using GalMud.Server.Simulation;
 using GalMud.Server.World;
 using Npgsql;
 
@@ -17,6 +18,13 @@ builder.Services.AddSingleton(_ => NpgsqlDataSource.Create(connectionString));
 builder.Services.AddSingleton<AccountStore>();
 builder.Services.AddSingleton<WorldStore>();
 
+// Simulation (ADR 004): one host runs every active system; XO rules (IOrderRule) are registered here when there are any.
+builder.Services.AddSingleton<SimStore>();
+builder.Services.AddSingleton<SimulationHost>();
+builder.Services.AddSingleton<ILiveShips>(sp => sp.GetRequiredService<SimulationHost>());
+builder.Services.AddHostedService(sp => sp.GetRequiredService<SimulationHost>());
+builder.Services.AddSingleton<OrderPipeline>();
+
 var app = builder.Build();
 
 await SchemaMigrator.MigrateAsync(app.Services.GetRequiredService<NpgsqlDataSource>());
@@ -24,8 +32,9 @@ await TestUsers.SeedIfEnabledAsync(app.Configuration, app.Environment, app.Servi
     app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("GalMud.TestUsers"));
 
 app.UseWebSockets();
-app.Map("/ws", (HttpContext context, AccountStore accounts, WorldStore world, ILogger<GameSession> logger) =>
-    WebSocketEndpoint.HandleAsync(context, new GameSession(accounts, world), logger));
+app.Map("/ws", (HttpContext context, AccountStore accounts, WorldStore world, SimulationHost sim, OrderPipeline orders,
+        ILogger<GameSession> logger) =>
+    WebSocketEndpoint.HandleAsync(context, new GameSession(accounts, world, sim, orders), logger));
 
 app.Run();
 

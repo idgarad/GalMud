@@ -162,6 +162,24 @@ The setting is the **Leviathan** universe. The lore explains the mechanics. Wher
   - What you know grows with the quality of your sensing.
 - **Sensor ranges (working assumption, 2026-12-09).** A passive scan reaches **100 km at best**, as the combined result of several sensors. A directional scan reaches up to **1,000 km** in a focused cone.
 
+### Piloting (decided in part, 2026-12-09)
+
+Grounded in CX-017 (Navigation) and CX-013 (Conventional Space).
+
+- **Navigation is by order, not by hand.** A destination is given as relative bearing, pitch and range (`B160 P40 R220`), an object reference (`target 6, R30`) or grid coordinates. The autopilot plots and flies the course, using patterns: Alpha (straight with a zig-zag), Beta (arc) and Gamma (spiral, high sideways speed).
+- **The helm tunes the plan's settings** (speed, turn rate, spiral radius) rather than steering. Manual thruster commands are delayed by several seconds while a safe firing sequence is computed.
+- **Collision detection plans, collision avoidance overrides.** A blocked path or destination is reported only as not valid, never why. Ramming is impossible.
+- **Collision avoidance is autonomous and runs on Channel 0.** Every ship broadcasts its collision bounds on Channel 0, **cloaked ships included**, and only the collision systems read it. A Warden can never ram anything on purpose.
+- **Its reactions are visible; their cause is not.** A ship may slow, stop or swerve in apparently empty space. The collision detection system raises a warning, but never says what it is avoiding. Finding out why is the player's job, with sensors. This leak is deliberate: it is how a hidden ship can be noticed.
+- **It also steers around known hazards:** marked debris fields and logged debris trajectories ("space potholes", CX-017 Land Management).
+- **Ship performance is static per hull.** Top speed, acceleration and turn rate come from the ship's engineering (the lore's exotic-matter drag, thrust and mass), but they are **computed once when a hull is defined and stored with the hull data**. The simulation reads them; it does not compute drag or thrust at run time.
+- **Hull specs can be exceeded, at a cost.** A ship may be pushed past its stored limits, but doing so causes general hull damage.
+- **The server simulates at a fixed 20 ticks per second.**
+- **No forced jumps inside a system.** A ship may travel, or simply drift, any distance in normal space. Travel **between** systems requires a jump, through H-Space or J-Space.
+- **Alert status gates orders.** Unless the ship is at yellow or red alert, an order must be authorised with a confirming command (accept, engage or confirm) before it is carried out. At yellow or red alert, orders take effect at once.
+- **A home system freezes when its player is not present.**
+- **Every order from the Warden goes through the XO**, who delegates it to the other officers and crew. In the lore the XO is a check on the Warden: the XO and crew are not obliged to follow an illegal order. **This is the diegetic enforcement of server rules**, such as PvP only in permitted locations.
+
 ### Database
 
 - The server's database is **PostgreSQL**, standard with no extensions for now. Other database products may be tested later.

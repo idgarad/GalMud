@@ -1,5 +1,6 @@
 using System.Globalization;
 using GalMud.Server.Accounts;
+using GalMud.Server.Simulation;
 using GalMud.Server.World;
 
 namespace GalMud.Server.Protocol;
@@ -7,7 +8,8 @@ namespace GalMud.Server.Protocol;
 /// <summary>
 /// State and command handling for one client connection. Takes one text command, returns one
 /// JSON-serializable reply. Replies are data only; presentation is the client's job.
-/// Not thread-safe: the endpoint feeds commands one at a time.
+/// Not thread-safe: the endpoint feeds commands one at a time. While logged on, the session counts as the
+/// player's presence in the ship's system (ADR 004); <see cref="CloseAsync"/> ends it.
 /// </summary>
 public sealed class GameSession
 {
@@ -16,7 +18,12 @@ public sealed class GameSession
 
     private readonly AccountStore _accounts;
     private readonly WorldStore _world;
+    private readonly SimulationHost _sim;
+    private readonly OrderPipeline _orders;
     private long? _shipId;
+    private long _accountId;
+    /// <summary>The system this session is attached to, keeping it active.</summary>
+    private long? _systemId;
 
     /// <summary>Session-scoped short references ("TARGET 1"), assigned on first appearance and never reused.</summary>
     private readonly Dictionary<string, int> _indexes = new();
@@ -27,10 +34,22 @@ public sealed class GameSession
     /// </summary>
     private readonly Dictionary<long, string> _contactIds = new();
 
-    public GameSession(AccountStore accounts, WorldStore world)
+    public GameSession(AccountStore accounts, WorldStore world, SimulationHost sim, OrderPipeline orders)
     {
         _accounts = accounts;
         _world = world;
+        _sim = sim;
+        _orders = orders;
+    }
+
+    /// <summary>Ends the session's presence; the last connection out freezes the system.</summary>
+    public async Task CloseAsync()
+    {
+        if (_systemId is { } systemId)
+        {
+            _systemId = null;
+            await _sim.DetachAsync(systemId);
+        }
     }
 
     /// <summary>Executes one command line and returns its reply.</summary>
@@ -48,6 +67,12 @@ public sealed class GameSession
             "WHERE" => _shipId is { } s1 ? await WhereAsync(cmd, s1, ct) : Reply.NotLoggedOn(cmd),
             "LIST" => _shipId is { } s2 ? await ListAsync(cmd, s2, args, ct) : Reply.NotLoggedOn(cmd),
             "SCAN" => _shipId is { } s3 ? await ScanAsync(cmd, s3, args, ct) : Reply.NotLoggedOn(cmd),
+            "ORBIT" or "APPROACH" or "KEEP" or "GOTO" or "HOLD" or "ALL" or "SPEED" =>
+                _shipId is { } s4 ? await NavOrderAsync(verb, s4, args, ct) : Reply.NotLoggedOn(cmd),
+            "ENGAGE" or "ACCEPT" or "CONFIRM" =>
+                _shipId is { } s5 ? OrderReply(cmd, s5, _orders.Confirm(_accountId, s5)) : Reply.NotLoggedOn(cmd),
+            "ALERT" => _shipId is { } s6 ? Alert(cmd, s6, args) : Reply.NotLoggedOn(cmd),
+            "COURSE" => _shipId is { } s7 ? Course(cmd, s7) : Reply.NotLoggedOn(cmd),
             _ => Reply.Error(cmd, "unknown_command", $"Unknown command '{args[0]}'."),
         };
     }
@@ -86,11 +111,19 @@ public sealed class GameSession
                 return Reply.Error(cmd, "ship_not_available", "That ship is not available to this account.");
         }
 
-        _shipId = result.ShipId;
-        _indexes.Clear();
-        _contactIds.Clear();
         var fix = await _world.GetFixAsync(result.ShipId, ct)
             ?? throw new InvalidOperationException($"Account's ship {result.ShipId} does not exist.");
+        if (_systemId != fix.SystemId)
+        {
+            // Attach to the new system before leaving the old, so a re-logon never freezes what it returns to.
+            await _sim.AttachAsync(fix.SystemId, ct);
+            await CloseAsync();
+            _systemId = fix.SystemId;
+        }
+        _shipId = result.ShipId;
+        _accountId = result.AccountId;
+        _indexes.Clear();
+        _contactIds.Clear();
         return new { cmd, ok = true, ship = Reply.Ship(fix) };
     }
 
@@ -174,6 +207,240 @@ public sealed class GameSession
             .ToArray();
         return new { cmd, ok = true, mode = "passive", maxRangeKm = Sensors.PassiveRangeKm, contacts };
     }
+
+    // ------------------------------------------------------------------ navigation (INC-005)
+
+    private const string OrderUsage =
+        "Usage: ORBIT <target> AT <km> [SPEED <m/s>] | APPROACH <target> [WITHIN <km>] | KEEP RANGE <target> <km> | " +
+        "GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z> | HOLD | ALL STOP | SPEED <m/s> [OVERRIDE].";
+
+    /// <summary>Parses a navigation order and submits it to the order pipeline.</summary>
+    private async Task<object> NavOrderAsync(string verb, long shipId, IReadOnlyList<string> args, CancellationToken ct)
+    {
+        var n = args.Count;
+        bool Word(int i, string w) => i < n && args[i].Equals(w, StringComparison.OrdinalIgnoreCase);
+
+        switch (verb)
+        {
+            case "ORBIT":
+            {
+                const string cmd = "orbit";
+                double? speed = null;
+                if (!(n is 4 or 6) || !Word(2, "AT") || !TryPositive(args[3], out var radius)
+                    || (n == 6 && (!Word(4, "SPEED") || !TryPositive(args[5], out var s) || (speed = s) is null)))
+                    return Reply.Error(cmd, "invalid_arguments", "Usage: ORBIT <target> AT <km> [SPEED <m/s>].");
+                if (await ResolveTargetAsync(args[1], ct) is not { } target) return UnknownTarget(cmd);
+                var seed = Random.Shared.Next();
+                return Submit(cmd, shipId, (sys, _) => sys.PositionOf(target) is null ? null
+                    : new ReplaceOrder(cmd, new OrbitOrder(target, radius, seed) { SpeedMs = speed }));
+            }
+            case "APPROACH":
+            {
+                const string cmd = "approach";
+                double? within = null;
+                if (!(n is 2 or 4) || (n == 4 && (!Word(2, "WITHIN") || !TryPositive(args[3], out var w) || (within = w) is null)))
+                    return Reply.Error(cmd, "invalid_arguments", "Usage: APPROACH <target> [WITHIN <km>].");
+                if (await ResolveTargetAsync(args[1], ct) is not { } target) return UnknownTarget(cmd);
+                return Submit(cmd, shipId, (sys, ship) => sys.PositionOf(target) is null ? null
+                    : new ReplaceOrder(cmd, new KeepRangeOrder(target, within ?? NavEngine.DefaultStandoffKm(sys, ship, target), Approach: true)));
+            }
+            case "KEEP":
+            {
+                const string cmd = "keep range";
+                if (n != 4 || !Word(1, "RANGE") || !TryPositive(args[3], out var range))
+                    return Reply.Error(cmd, "invalid_arguments", "Usage: KEEP RANGE <target> <km>.");
+                if (await ResolveTargetAsync(args[2], ct) is not { } target) return UnknownTarget(cmd);
+                return Submit(cmd, shipId, (sys, _) => sys.PositionOf(target) is null ? null
+                    : new ReplaceOrder(cmd, new KeepRangeOrder(target, range, Approach: false)));
+            }
+            case "GOTO":
+                return await GotoAsync(shipId, args, ct);
+            case "HOLD":
+                return n == 1
+                    ? Submit("hold", shipId, (_, _) => new ReplaceOrder("hold", new HoldOrder(null)))
+                    : Reply.Error("hold", "invalid_arguments", "Usage: HOLD.");
+            case "ALL":
+                return n == 2 && Word(1, "STOP")
+                    ? Submit("all stop", shipId, (_, _) => new ReplaceOrder("all stop", new StopOrder()))
+                    : Reply.Error("all stop", "invalid_arguments", "Usage: ALL STOP.");
+            case "SPEED":
+            {
+                if (!(n is 2 or 3) || !TryPositive(args[1], out var speed) || (n == 3 && !Word(2, "OVERRIDE")))
+                    return Reply.Error("speed", "invalid_arguments", "Usage: SPEED <m/s> [OVERRIDE].");
+                var over = n == 3;
+                return Submit("speed", shipId, (_, _) => new ChangeSpeed("speed", speed, over));
+            }
+            default:
+                return Reply.Error(verb.ToLowerInvariant(), "invalid_arguments", OrderUsage);
+        }
+    }
+
+    // GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z>
+    private async Task<object> GotoAsync(long shipId, IReadOnlyList<string> args, CancellationToken ct)
+    {
+        const string cmd = "goto";
+        const string usage = "Usage: GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z> (grid, km).";
+        var n = args.Count;
+
+        if (n == 4 && TryNumber(args[1], out var x) && TryNumber(args[2], out var y) && TryNumber(args[3], out var z))
+        {
+            var point = new Vec3(x, y, z);
+            return Submit(cmd, shipId, (_, _) => new ReplaceOrder(cmd, new GotoOrder(point, "grid")));
+        }
+
+        if (n == 4 && TryPrefixed(args[1], 'B', out var b) && TryPrefixed(args[2], 'P', out var p)
+            && TryPrefixed(args[3], 'R', out var r))
+        {
+            if (r <= 0 || p is < -90 or > 90) return Reply.Error(cmd, "invalid_arguments", usage);
+            var label = string.Join(' ', args.Skip(1)).ToUpperInvariant();
+            return Submit(cmd, shipId, (_, ship) =>
+                new ReplaceOrder(cmd, new GotoOrder(ship.PositionKm + Vec3.FromBearingPitch(b, p) * r, label)));
+        }
+
+        double? standoff = null;
+        if (!(n is 2 or 4) || (n == 4 && (!args[2].Equals("R", StringComparison.OrdinalIgnoreCase)
+                                          || !TryPositive(args[3], out var sr) || (standoff = sr) is null)))
+            return Reply.Error(cmd, "invalid_arguments", usage);
+        if (await ResolveTargetAsync(args[1], ct) is not { } target) return UnknownTarget(cmd);
+        return Submit(cmd, shipId, (sys, ship) =>
+        {
+            if (sys.PositionOf(target) is not { } at) return null;
+            var range = standoff ?? NavEngine.DefaultStandoffKm(sys, ship, target);
+            var point = at + (ship.PositionKm - at).Normalized(Vec3.UnitX) * range;
+            return new ReplaceOrder(cmd, new GotoOrder(point, target.Label));
+        });
+    }
+
+    private object Submit(string cmd, long shipId, Func<SystemState, ShipState, PendingAction?> build) =>
+        OrderReply(cmd, shipId, _orders.Submit(_accountId, shipId, build));
+
+    private object OrderReply(string cmd, long shipId, OrderOutcome outcome)
+    {
+        if (outcome.Status == "error") return Reply.Error(cmd, outcome.ErrorCode!, outcome.Message!);
+        var order = outcome.Action is { } action
+            ? _sim.WithShip<object?>(shipId, (_, ship) => DescribeAction(ship, action), null)
+            : null;
+        return outcome.Status == "pending"
+            ? new
+            {
+                cmd, ok = true, status = "pending", order, confirm = OrderPipeline.ConfirmVerbs,
+                expiresInS = NavEngine.PendingLifetimeS, notes = outcome.Notes,
+            }
+            : new { cmd, ok = true, status = "engaged", order, notes = outcome.Notes };
+    }
+
+    // ALERT [GREEN|YELLOW|RED]
+    private object Alert(string cmd, long shipId, IReadOnlyList<string> args)
+    {
+        if (args.Count == 1)
+        {
+            var current = _sim.WithShip<string?>(shipId, (_, ship) => SimStore.AlertName(ship.Alert), null);
+            return current is null ? Reply.Error(cmd, "ship_not_active", "The ship is not in an active system.")
+                : new { cmd, ok = true, alert = current };
+        }
+        if (args.Count != 2 || args[1].ToLowerInvariant() is not ("green" or "yellow" or "red"))
+            return Reply.Error(cmd, "invalid_arguments", "Usage: ALERT [GREEN|YELLOW|RED].");
+        var alert = SimStore.ParseAlert(args[1].ToLowerInvariant());
+        var outcome = _orders.SetAlert(_accountId, shipId, alert);
+        return outcome.Status == "error"
+            ? Reply.Error(cmd, outcome.ErrorCode!, outcome.Message!)
+            : new { cmd, ok = true, alert = SimStore.AlertName(alert) };
+    }
+
+    // COURSE: the navigation report. Collision avoidance is reported as acting, never with its cause.
+    private object Course(string cmd, long shipId) =>
+        _sim.WithShip<object>(shipId, (sys, ship) => new
+        {
+            cmd,
+            ok = true,
+            alert = SimStore.AlertName(ship.Alert),
+            order = ship.Order is null ? null : DescribeOrder(ship, ship.Order),
+            pending = ship.Pending is not { } p ? null : new
+            {
+                verb = p.Verb,
+                order = DescribeAction(ship, p),
+                expiresInS = Math.Max(0, ship.PendingExpiresAt - sys.Time),
+            },
+            phase = ship.Phase,
+            speedMs = ship.SpeedKmS * 1000,
+            velocityKmS = ship.VelocityKmS.ToArray(),
+            facing = ship.Facing.ToArray(),
+            cas = new { engaged = ship.CasEngaged, warnings = ship.CasWarnings },
+            hullStress = ship.HullStress,
+        }, Reply.Error(cmd, "ship_not_active", "The ship is not in an active system."));
+
+    private static object DescribeAction(ShipState ship, PendingAction action) => action switch
+    {
+        ReplaceOrder r => DescribeOrder(ship, r.Order),
+        ChangeSpeed c => new
+        {
+            type = "speed",
+            speedMs = Math.Min(c.SpeedMs, ship.Hull.TopSpeedMs * (c.Override ? NavEngine.OverrideMaxFactor : 1)),
+            @override = c.Override,
+        },
+        _ => new { type = action.Verb },
+    };
+
+    /// <summary>An order as reports show it: targets by the reference the player used, never by server ID.</summary>
+    private static object DescribeOrder(ShipState ship, NavOrder order)
+    {
+        var speedMs = NavEngine.EffectiveSpeedKmS(ship, order) * 1000;
+        return order switch
+        {
+            OrbitOrder o => new { type = o.Type, target = o.Target.Label, radiusKm = o.RadiusKm, speedMs, @override = o.Override },
+            KeepRangeOrder k => new { type = k.Type, target = k.Target.Label, rangeKm = k.RangeKm, speedMs, @override = k.Override },
+            GotoOrder g => new { type = g.Type, destination = g.Destination, km = g.Point.ToArray(), speedMs, @override = g.Override },
+            HoldOrder h => new { type = h.Type, km = h.Anchor?.ToArray() },
+            _ => (object)new { type = order.Type },
+        };
+    }
+
+    /// <summary>
+    /// Resolves a target the player named: a session index from LIST or SCAN, a reference the session has
+    /// shown (such as <c>contact:2</c>), or a Channel 1 name. Null if none matches exactly one object.
+    /// </summary>
+    private async Task<TargetRef?> ResolveTargetAsync(string token, CancellationToken ct)
+    {
+        string? id;
+        if (int.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out var index))
+            id = _indexes.FirstOrDefault(kv => kv.Value == index).Key;
+        else if (token.Contains(':'))
+            id = _indexes.ContainsKey(token.ToLowerInvariant()) ? token.ToLowerInvariant() : null;
+        else
+        {
+            var matches = (await _world.GetChannel1Async(_systemId!.Value, _shipId!.Value, ct))
+                .Where(o => string.Equals(o.Name, token, StringComparison.OrdinalIgnoreCase)).ToList();
+            id = matches.Count == 1 ? matches[0].Id : null;
+        }
+        if (id is null) return null;
+
+        var colon = id.IndexOf(':');
+        var kind = id[..colon];
+        if (!long.TryParse(id[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var number)) return null;
+        return kind switch
+        {
+            "body" => new TargetRef(TargetKind.Body, number, token),
+            "ship" or "beacon" => new TargetRef(TargetKind.Ship, number, token),
+            "contact" => _contactIds.FirstOrDefault(kv => kv.Value == id) is { Value: not null } c
+                ? new TargetRef(TargetKind.Ship, c.Key, token) : null,
+            _ => null,
+        };
+    }
+
+    private static object UnknownTarget(string cmd) => Reply.Error(cmd, "unknown_target", "No such target.");
+
+    private static bool TryNumber(string s, out double value) =>
+        double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value) && double.IsFinite(value);
+
+    private static bool TryPositive(string s, out double value) => TryNumber(s, out value) && value > 0;
+
+    private static bool TryPrefixed(string s, char prefix, out double value)
+    {
+        value = 0;
+        return s.Length > 1 && char.ToUpperInvariant(s[0]) == prefix && TryNumber(s[1..], out value);
+    }
+
+    // ------------------------------------------------------------------ helpers
 
     private string ContactIdOf(long shipId)
     {

@@ -55,9 +55,25 @@ Connect a WebSocket to `/ws`. Each text message is one command, and each command
 | `WHERE` | `ship`, `fix` (own position: `system`, `frame`, `km`, `velocityKmS`, `state`), and `objects` (the 5 nearest Channel 1 objects) |
 | `LIST [CHANNEL <n>]` | `channel`, `objects` (all objects on the channel, nearest first). Defaults to channel 1. Channel 0 is refused. |
 | `SCAN [PASSIVE]` | `mode` (`passive`), `maxRangeKm` (100), `contacts` (every other ship within range, nearest first). |
+| `ORBIT <target> AT <km> [SPEED <m/s>]` | An order (see below). A coverage orbit: the orbit plane keeps shifting, so over several orbits the ship passes over every side of the target. |
+| `APPROACH <target> [WITHIN <km>]` | An order. Closes to the range and keeps it. Without `WITHIN`, stops 1 km clear of collision avoidance. |
+| `KEEP RANGE <target> <km>` | An order. Moves to the range, in or out, and keeps it. |
+| `GOTO <target> [R <km>]`, `GOTO B<deg> P<deg> R<km>`, `GOTO <x> <y> <z>` | An order. Flies to a point and stays there: off a target (on the ship's side), at a bearing, pitch and range from the ship, or at grid coordinates in km. The point is fixed when the order is given. |
+| `HOLD` | An order. Keeps station where the order takes effect. |
+| `ALL STOP` | An order. Comes to rest. |
+| `SPEED <m/s> [OVERRIDE]` | Changes the active order's speed. Above the hull's top speed it is capped unless `OVERRIDE` is given (up to 3 times top speed, with hull stress). |
+| `ENGAGE`, `ACCEPT`, `CONFIRM` | `status: "engaged"`, `order`. Carries out the pending order, from any of the player's connections. |
+| `ALERT [GREEN\|YELLOW\|RED]` | `alert`. Without an argument, reports it. |
+| `COURSE` | `alert`, `order`, `pending` (`verb`, `order`, `expiresInS`), `phase`, `speedMs`, `velocityKmS`, `facing`, `cas` (`engaged`, `warnings`), `hullStress`. |
 
 Each object has these fields: `index` (a short reference, stable for the session), `id`, `source` (`ch1`), `kind`, `name` (`null` if unknown), `rangeKm`, `bearing` and `pitch` (degrees, measured against the system grid).
 
 A scan contact carries presence and geometry only: `index`, `id` (an opaque `contact:<n>` reference, stable for the session, that never encodes which ship it is), `source` (`scan:passive`), `rangeKm`, `bearing` and `pitch`. It has no name, kind or hull. A scan contact is not yet linked to the same object's Channel 1 entry, so the derelict appears both as a beacon in `LIST` and as a contact in `SCAN`.
 
-An error looks like `{"cmd": "...", "ok": false, "error": {"code": "...", "message": "..."}}`. The codes are `invalid_arguments`, `name_taken`, `logon_failed`, `ship_not_available`, `not_logged_on`, `channel_restricted`, `unknown_channel` and `unknown_command`.
+A target is an `index` from `LIST` or `SCAN`, an `id` the session has been shown (such as `contact:1`), or a Channel 1 name.
+
+**Orders** pass the XO, then the alert gate. At green alert an order replies `status: "pending"` with `confirm` (the three confirming commands) and `expiresInS` (60 seconds of simulated time); a new order replaces a pending one. At yellow or red it replies `status: "engaged"` at once. Both carry `order` (its `type`, `target` as the player named it, range or radius, the `speedMs` it will fly at, and `override`) and `notes`, such as `speed_capped_at_top_speed` or `orbit_speed_limited_by_acceleration`. `COURSE` reports `cas.engaged` when collision avoidance changed the course on the last tick, and counts each time it engaged; it never says why.
+
+The simulation runs while a player is connected to the system, and freezes when the last connection closes.
+
+An error looks like `{"cmd": "...", "ok": false, "error": {"code": "...", "message": "..."}}`. The codes are `invalid_arguments`, `name_taken`, `logon_failed`, `ship_not_available`, `not_logged_on`, `channel_restricted`, `unknown_channel`, `unknown_command`, and for orders `unknown_target`, `not_permitted`, `order_refused` (the XO gives its reason), `invalid_destination` (no reason is given), `no_pending_order`, `no_active_order` and `ship_not_active`.

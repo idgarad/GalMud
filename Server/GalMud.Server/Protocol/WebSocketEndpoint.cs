@@ -16,7 +16,7 @@ public static class WebSocketEndpoint
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
-    /// <summary>Accepts the WebSocket and runs the session until the client closes or the server stops.</summary>
+    /// <summary>Accepts the WebSocket and runs the session until the client closes or the server stops, then closes the session.</summary>
     public static async Task HandleAsync(HttpContext context, GameSession session, ILogger logger)
     {
         if (!context.WebSockets.IsWebSocketRequest)
@@ -68,6 +68,11 @@ public static class WebSocketEndpoint
         catch (WebSocketException ex)
         {
             logger.LogInformation(ex, "WebSocket session ended abnormally.");
+        }
+        finally
+        {
+            // The player's presence ends with the connection; the last one out freezes the system.
+            await session.CloseAsync();
         }
     }
 }

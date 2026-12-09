@@ -3,7 +3,9 @@ using System.Text;
 using System.Text.Json;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 namespace GalMud.Server.Tests.Infrastructure;
 
@@ -16,12 +18,16 @@ public sealed class GameServer : WebApplicationFactory<Program>
     private readonly string _connectionString;
     private readonly string? _environment;
     private readonly IReadOnlyDictionary<string, string?> _settings;
+    private readonly Action<IServiceCollection>? _services;
 
     /// <param name="connectionString">PostgreSQL connection string the server should use.</param>
     /// <param name="environment">Hosting environment; the test host's default is Development.</param>
     /// <param name="settings">Configuration overrides, applied after the appsettings files.</param>
-    public GameServer(string connectionString, string? environment = null, IReadOnlyDictionary<string, string?>? settings = null)
+    /// <param name="services">Test-only service registrations, applied after the server's own.</param>
+    public GameServer(string connectionString, string? environment = null, IReadOnlyDictionary<string, string?>? settings = null,
+        Action<IServiceCollection>? services = null)
     {
+        _services = services;
         _connectionString = connectionString;
         _environment = environment;
         _settings = settings ?? new Dictionary<string, string?>();
@@ -33,6 +39,7 @@ public sealed class GameServer : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:GalMud", _connectionString);
         if (_environment is not null) builder.UseEnvironment(_environment);
         builder.ConfigureAppConfiguration((_, config) => config.AddInMemoryCollection(_settings));
+        if (_services is not null) builder.ConfigureTestServices(_services);
     }
 
     /// <summary>Starts the server now (it otherwise starts on first use), so startup errors surface here.</summary>

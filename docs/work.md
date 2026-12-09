@@ -1,5 +1,82 @@
 # Work authority
 
+## INC-005 · Simulation, hull data and navigation orders
+
+**Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09 (first half of the agreed split; INC-006 adds pushed reports and the Navigation window).
+
+**Result (2026-12-09)**
+- Code:
+  - `Data/Schema002.sql`: the hulls table and the new ship columns.
+  - `World/HullSpec.cs`, and helpers in `World/Vec3.cs`.
+  - `Simulation/`: `NavOrder`, `SimState`, `NavEngine`, `SimStore`, `SimulationHost` and `OrderPipeline`.
+  - Live positions in `WorldStore`. The new commands in `GameSession`. Presence ends when the connection closes (`WebSocketEndpoint`).
+  - Tests: [Inc005EngineTests.cs](../Server/GalMud.Server.Tests/Inc005EngineTests.cs) (T35–T41, no database) and [Inc005Tests.cs](../Server/GalMud.Server.Tests/Inc005Tests.cs) (T42–T48).
+  - The test host can add test-only services. Protocol: [Server/README.md](../Server/README.md). Design: ADR 004 and "Order pipeline and simulation" in architecture.md.
+- **Before implementation:**
+  - Engine tests against a stub engine: all 7 failed.
+  - Integration tests before the commands were wired in: T43–T48 failed and T42 passed. The schema was already in place, as intended.
+- **Changes to earlier work:**
+  - The INC-002 test fixture inserted ships with hull `test`. It now uses `tutorial`, because ships must reference an existing hull.
+  - Orders are read back by their `type` field, because PostgreSQL `jsonb` reorders keys and .NET 8 reads a type discriminator only when it comes first. T47 covers the round trip.
+- **One test defect fixed:** T47 first required the saved position to differ from the last report. The connection closed within one tick of that report, so the two can be equal. T47 now checks that the save is within 5 m of the last report, which rules out an older periodic save, and that the ship resumes within 5 m of the save.
+- **Final run:**
+  - `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors.
+  - `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc005" --results-directory Reports`: **client 7 of 7 and server 48 of 48 passed.**
+  - Results files: `Reports/inc005_net8.0_20261209140625.trx` and `…140641.trx` (local, git-ignored).
+  - The INC-005 tests also passed 3 runs in a row.
+- **Real host, Test environment:**
+  - A desktop client as TestUser1 kept the system active. `galmud-cli` sent `ORBIT 1 AT 10` (the beacon) at green alert. The reply was `pending` at 158 m/s, the default orbit speed for 10 km. `COURSE` showed it pending, and `ENGAGE` engaged it.
+  - Polled every 15–20 s: phase `approaching`, then `orbiting`. The range went 19.5 → 16.2 → 12.4 → 10.76 → 10.05 → 10.006 → 10.001 km at 158.1 m/s. Bearing and pitch kept changing (the coverage orbit). Collision avoidance stayed off, and hull stress stayed at 0.
+  - After the desktop client was closed, two scans 15 s apart differed by 0.03° of bearing, against about 13° if the system had kept running. The server log showed it activating and freezing for each connection, with no errors.
+  - The Test server and database were stopped afterwards; the data is kept. The owner's `galmud-dev` container was not touched. It had already exited 38 minutes before this run.
+
+**Limitations**
+- Simulated time is checked only against itself: engine tests step the engine directly, and the real host was checked by polling, not timed against a clock.
+- Collision avoidance stops a ship in front of an obstacle dead ahead; it does not plan a way around it. Debris fields are excluded.
+- A pending order is not saved, so it is lost when the system freezes. A ship added to the database while its system is active is not simulated until the system next activates.
+- The XO legality stage is tested only with a test-only rule; home systems have no rules.
+
+**Outcome.** Ships move. A Warden can order the tutorial ship to orbit the derelict, approach, keep range, go somewhere, hold or stop. Orders pass through the XO and, at green alert, wait for confirmation. The server simulates active home systems at 20 ticks per second within each hull's stored limits, and collision avoidance never lets a ship hit anything. Status is read by polling `COURSE`.
+
+**Acceptance criteria**
+1. **Hull data:** a `hulls` table holds static performance per hull (top speed, acceleration, turn rate, collision radius, LIDAR complexity). The tutorial hull uses placeholder values (ASSUMPTION): 300 m/s, 5 m/s², 10°/s, 50 m, 10%.
+2. **Simulation:** fixed 20 ticks per second, in memory, for each system whose player is present. State is saved about once a second and when the system freezes. A home system freezes when its player has no connection, and resumes, orders included, when the player returns.
+3. **Orders:** `ORBIT <target> AT <km> [SPEED <m/s>]`, `APPROACH <target> [WITHIN <km>]`, `KEEP RANGE <target> <km>`, `GOTO <target> [R <km>]`, `GOTO B<deg> P<deg> R<km>`, `GOTO <x> <y> <z>` (grid, km), `HOLD`, `ALL STOP`, `SPEED <m/s> [OVERRIDE]`. A target is a `LIST`/`SCAN` index or a name.
+4. **Order pipeline**, in this order:
+   - Grants: the owner only, for now.
+   - XO legality: a rule list, empty for home systems, which may refuse an order with a reason.
+   - Alert gate: at green, an order is pending until `ENGAGE`, `ACCEPT` or `CONFIRM`, from any of the player's connections. It expires after 60 seconds of simulated time, and a new order replaces it. At yellow or red, orders take effect at once.
+   - Plan: an impossible destination is refused as "not a valid navigation destination", with no reason given.
+   - Execution.
+5. **Limits:** speed above the hull's top speed needs `OVERRIDE`. Without it, the speed is capped and the reply says so. Running above top speed adds hull stress over time. What stress damages is designed later.
+6. **Coverage orbit:** a powered orbit at the ordered radius and speed whose plane keeps shifting, so over several orbits the ship passes over all sides of the target.
+7. **Collision avoidance:** a ship never comes closer to another ship or a body than the sum of their collision radii plus a margin, whatever it is ordered to do. When collision avoidance acts, `COURSE` reports it, without the cause.
+8. **Reports:** `COURSE` gives the alert status, the active and pending orders, the phase, speed, facing, the collision-avoidance state and hull stress. `ALERT GREEN|YELLOW|RED` sets the alert. `WHERE`, `LIST` and `SCAN` show live positions.
+9. Earlier tests still pass.
+
+**Excluded.** Pushed reports and the Navigation window (INC-006), jumps and gates, manual burns, named patterns, transit corridors, debris fields, what hull stress damages, officer skill and delay, grants beyond the owner, LIDAR coverage.
+
+**Stop condition.** All tests pass, a real-host run shows the tutorial orbit, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T35 | 6 | Engine: orbit a point at 12 km and 100 m/s, from 20 km | Within 0.15 km of 12 km and 100 m/s (±2) after it settles |
+| T36 | 6 | Engine: 10 orbits | The ship's direction from the target has reached both signs, beyond ±0.5, on every axis |
+| T37 | 3 | Engine: GOTO a point 5 km away, then HOLD after a push | Arrives within 10 m at under 1 m/s; HOLD returns to the anchor point |
+| T38 | 7 | Engine: GOTO a point whose straight path runs through another ship | Distance never below the collision bound; collision avoidance reported at least once |
+| T39 | 5 | Engine: SPEED 400 without and with OVERRIDE | Capped at 300 with no stress; with OVERRIDE reaches 400 and stress rises |
+| T40 | 3 | Engine: ALL STOP from 300 m/s | At rest within 70 s of simulated time |
+| T41 | 4 | Plan: orbit inside the target's bound; GOTO into a body | Both refused as invalid destinations |
+| T42 | 1 | Hull table | The tutorial hull has the placeholder values; every ship's hull exists |
+| T43 | 4, 8 | Green alert: ORBIT the beacon, wait, ENGAGE | Pending and not moving; after ENGAGE, engaged and moving; COURSE shows the orbit |
+| T44 | 4 | A second connection confirms; ACCEPT and CONFIRM; nothing pending | Accepted from either connection; `no_pending_order` when nothing waits |
+| T45 | 4, 8 | ALERT RED, then an order | Engaged at once |
+| T46 | 4 | A test-only XO rule refusing ORBIT | `order_refused` with the reason; nothing pending |
+| T47 | 2 | Moving at red alert, every connection closed, then reconnect | Position saved and frozen while away; order still active on return, and the ship moves again |
+| T48 | 3, 4 | Unknown target, bad arguments, orbit at 0.01 km | `unknown_target`, `invalid_arguments`, `invalid_destination` without a cause |
+
 ## INC-004 · Built-in test users and multi-client connections
 
 **Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09.

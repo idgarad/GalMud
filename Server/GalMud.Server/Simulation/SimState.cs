@@ -1,0 +1,78 @@
+using GalMud.Server.World;
+
+namespace GalMud.Server.Simulation;
+
+/// <summary>Alert status (product.md, Piloting). At green, orders wait for confirmation.</summary>
+public enum Alert { Green, Yellow, Red }
+
+/// <summary>A fixed body as the simulation sees it: an obstacle and a possible orbit target.</summary>
+public sealed record BodyState(long Id, Vec3 PositionKm, double RadiusKm);
+
+/// <summary>A ship in an active system. Units: km, km/s, simulated seconds.</summary>
+public sealed class ShipState
+{
+    public ShipState(long id, long? accountId, HullSpec hull, Vec3 positionKm)
+    {
+        Id = id;
+        AccountId = accountId;
+        Hull = hull;
+        PositionKm = positionKm;
+    }
+
+    public long Id { get; }
+    public long? AccountId { get; }
+    public HullSpec Hull { get; }
+
+    public Vec3 PositionKm { get; set; }
+    public Vec3 VelocityKmS { get; set; }
+    public Vec3 Facing { get; set; } = Vec3.UnitX;
+    public Alert Alert { get; set; } = Alert.Green;
+    public double HullStress { get; set; }
+
+    public NavOrder? Order { get; set; }
+    /// <summary>What the active order is doing now, e.g. "approaching", "orbiting", "arrived".</summary>
+    public string Phase { get; set; } = "idle";
+
+    public PendingAction? Pending { get; set; }
+    /// <summary>Simulated time at which <see cref="Pending"/> lapses.</summary>
+    public double PendingExpiresAt { get; set; }
+
+    /// <summary>Whether collision avoidance changed this ship's course on the last tick.</summary>
+    public bool CasEngaged { get; set; }
+    /// <summary>How many separate times collision avoidance has engaged.</summary>
+    public int CasWarnings { get; set; }
+
+    /// <summary>Changed since it was last saved.</summary>
+    public bool Dirty { get; set; }
+
+    public double SpeedKmS => VelocityKmS.Length;
+}
+
+/// <summary>An active system: its simulated clock, ships and bodies.</summary>
+public sealed class SystemState
+{
+    public SystemState(long id) => Id = id;
+
+    public long Id { get; }
+    /// <summary>Simulated seconds since the system was loaded. Stops while the system is frozen.</summary>
+    public double Time { get; set; }
+    public Dictionary<long, ShipState> Ships { get; } = new();
+    public List<BodyState> Bodies { get; } = new();
+
+    /// <summary>Position of an order's target, or null if it is not in this system.</summary>
+    public Vec3? PositionOf(TargetRef target) => target.Kind switch
+    {
+        TargetKind.Ship => Ships.TryGetValue(target.Id, out var s) ? s.PositionKm : null,
+        _ => Bodies.FirstOrDefault(b => b.Id == target.Id)?.PositionKm,
+    };
+
+    public Vec3 VelocityOf(TargetRef target) =>
+        target.Kind == TargetKind.Ship && Ships.TryGetValue(target.Id, out var s) ? s.VelocityKmS : Vec3.Zero;
+
+    /// <summary>Collision radius of an order's target, or 0 if it is not in this system.</summary>
+    public double RadiusOf(TargetRef target) => target.Kind switch
+    {
+        TargetKind.Ship => Ships.TryGetValue(target.Id, out var s) ? s.Hull.CollisionRadiusKm : 0,
+        _ => Bodies.FirstOrDefault(b => b.Id == target.Id)?.RadiusKm ?? 0,
+    };
+}

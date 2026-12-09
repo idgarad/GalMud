@@ -53,6 +53,36 @@ Intent and premise: [product.md](product.md).
 
 **Owner.** Idgarad Lyracant (project lead). **Status.** Decided under the INC-003 authorization, 2026-12-09.
 
+## ADR 004 · In-memory simulation at 20 ticks per second
+
+**Context.** Ships must move continuously (product.md, Piloting). Until INC-004 every command read the database, which cannot carry motion at 20 ticks per second.
+
+**Decision.**
+- **Where the simulation runs.** A hosted service runs one fixed-step loop: 20 ticks per second, with dt = 50 ms of simulated time per tick. Each active system is held in memory.
+- **When a system is active.** A system becomes active when a player connection attaches to a ship in it. Its ships and bodies are loaded from the database at that point. It freezes, after being saved, when the last connection leaves. Simulated time stops while a system is frozen.
+- **Saving.** Changed ships are saved about once a second, on freezing, and on shutdown. The active order is saved as JSON, so it survives freezing and restarts. A pending order is not saved: it is meant to expire.
+- **Motion model.** A point mass with velocity, plus a facing direction.
+  - Each tick, an order produces a desired velocity, capped at the ordered speed.
+  - The ship changes velocity towards it at no more than the hull's acceleration.
+  - Its facing turns towards its direction of travel at no more than the hull's turn rate. Thrust is assumed to work in any direction.
+  - Above top speed, hull stress grows in proportion to the excess.
+- **Collision avoidance.** Applied to the desired velocity after the order. Against every ship in the system (the Channel 0 data, which includes cloaked ships) and every body, it limits the closing speed to what the hull can still brake to a stop before the collision bound (the sum of radii plus 0.2 km). Speed along the side is kept, so the ship slides around an obstacle that is not dead ahead, and stops in front of one that is.
+- **Concurrency.** One lock guards simulation state. Commands and the tick loop take it briefly. Database reads and writes happen outside it.
+
+**Alternatives.**
+- **A variable time step.** Rejected: results would depend on server load.
+- **Per-tick database writes.** Rejected: too much write traffic for nothing a player can see.
+- **Full rigid-body physics.** Rejected: static hull values are the decided model.
+
+**Consequences.**
+- `WHERE`, `LIST` and `SCAN` read live positions from the simulation when a system is active.
+- A ship's last second of motion may be lost if the server crashes.
+- If the server falls behind, ticks are skipped, not run faster: simulated time runs slow rather than jumping.
+- A ship added to the database while its system is active is reported but not simulated until the system next activates. Nothing does that outside tests yet.
+- One lock and one loop limit how far this scales. That is enough for home systems, but campaign systems will need a partitioning scheme, such as one loop per command node.
+
+**Owner.** Idgarad Lyracant (project lead). **Status.** Decided under the INC-005 authorization, 2026-12-09.
+
 ## Home systems (decided in intent, design proposed)
 
 The decided behaviour is in product.md. Proposed (JUDGMENT): model the home system as a campaign of kind `home`, one per account, holding systems created from a fixed template instead of an imported territory. Season campaigns and the home campaign then share the same simulation, commands and test sites. Every gameplay feature must have a fixture in the home template, which makes the template the shared test environment.
@@ -85,6 +115,23 @@ The decided behaviour is in product.md under LCI, delegation and doctrine. Propo
   - **Information leaks.** A condition must only read what the script's issuer could see through its grants and screens. **ASSERT (decided in intent)** handles this. Every value a script reads is declared up front with its channel, field and type. The interpreter checks the declarations against the issuer's channel access when the script starts. At run time, each value is fed only by the channel-feed enforcement point. Spoofed or hacked channel data flows into scripts like any other channel data, which is intended.
 
   The interpreter still needs a security review before any player script executes.
+
+## Order pipeline and simulation (decided in intent, implemented in INC-005)
+
+The decided behaviour is in product.md under Piloting. Proposed (JUDGMENT): every order passes the same stages, in this order, whether it comes from a console or a doctrine script.
+
+1. **Parse.** The command is understood, or it is rejected as invalid.
+2. **Grants.** Is the issuer allowed to give this order to this ship? This is the command-interpreter enforcement point.
+3. **XO legality check.** Is the order legal under the server's rules (for example PvP location rules)? If not, the XO refuses it. Unlike collision avoidance, the XO may say why, because the rules are public.
+4. **Alert gate.** At green alert, the order is held as pending until a confirming command authorises it. At yellow or red alert, it proceeds at once.
+5. **Delegation.** The XO hands the order to the responsible officer, for example the helm.
+6. **Plan.** Navigation and collision planning turn the order into a course, or report it as not a valid destination.
+7. **Execution.** The simulation flies the course within the hull's stored limits. Exceeding them is allowed but damages the hull.
+8. **Safety.** Collision avoidance may override execution at any time.
+
+**Simulation.** It runs at a fixed 20 ticks per second (50 ms), in memory, for each system that is active, and saves its state periodically, not every tick. A home system is active only while its player is present. Hull performance values are read from hull data, not computed. Decided in ADR 004.
+
+**As built in INC-005** (`Server/GalMud.Server/Simulation/`): `OrderPipeline` runs stages 2 to 4 and 6 under the simulation lock. Grants allow the owner only. XO rules are `IOrderRule` services, with none registered for home systems. Stage 5, delegation, does nothing yet, because there are no officers. A confirmed order is checked by the XO and planned again against the system as it is then. `NavEngine` plans, executes and applies collision avoidance.
 
 ## Sensing (decided in intent, design not started)
 

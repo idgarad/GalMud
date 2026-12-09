@@ -15,6 +15,7 @@ public static class SchemaMigrator
     private static readonly (int Version, string Resource)[] Migrations =
     {
         (1, "GalMud.Server.Data.Schema001.sql"),
+        (2, "GalMud.Server.Data.Schema002.sql"),
     };
 
     /// <summary>Brings the database up to the latest schema version.</summary>

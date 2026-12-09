@@ -23,7 +23,7 @@ public sealed class Inc002Tests : GameTestBase
         await using var cmd = new NpgsqlCommand(
             """
             INSERT INTO ships (system_id, account_id, name, hull, x_km, y_km, z_km, state, transponder_on)
-            SELECT s.system_id, NULL, 'Test Contact', 'test', s.x_km + $2, s.y_km + $3, s.z_km + $4, 'undocked', true
+            SELECT s.system_id, NULL, 'Test Contact', 'tutorial', s.x_km + $2, s.y_km + $3, s.z_km + $4, 'undocked', true
             FROM ships s JOIN accounts a ON a.last_ship_id = s.id WHERE a.name = $1
             RETURNING id
             """, conn);
