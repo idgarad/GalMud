@@ -2,7 +2,7 @@
 
 ## INC-005 · Simulation, hull data and navigation orders
 
-**Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09 (first half of the agreed split; INC-006 adds pushed reports and the Navigation window).
+**Status:** ACCEPTED by the project lead on 2026-12-09, as built at commit 02c825a (positional thrusters and flip and burn included). Authorized by the project lead on 2026-12-09 (first half of the agreed split; INC-006 adds pushed reports and the Navigation window).
 
 **Result (2026-12-09)**
 - Code:

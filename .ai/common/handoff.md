@@ -4,7 +4,7 @@ Updated: 2026-12-09 (claude, after INC-005)
 
 ## State
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
-- INC-005 (simulation at 20 ticks per second, the hulls table, navigation orders through the order pipeline, collision avoidance, COURSE polling) is VERIFIED and awaiting acceptance. Code: `Server/GalMud.Server/Simulation/`; design: ADR 004. To try it: `ALERT RED`, or give the order and then `ENGAGE`; for example `LIST`, `ORBIT 1 AT 10`, `ENGAGE`, `COURSE`. The system runs only while a connection is open, so keep a desktop client connected while polling with the CLI.
+- INC-005 (simulation at 20 ticks per second, the hulls table, navigation orders through the order pipeline, collision avoidance, positional thrusters and flip and burn, COURSE polling) is ACCEPTED (2026-12-09, at 02c825a). Code: `Server/GalMud.Server/Simulation/`; design: ADR 004. To try it: `ALERT RED`, or give the order and then `ENGAGE`; for example `LIST`, `ORBIT 1 AT 10`, `ENGAGE`, `COURSE`. The system runs only while a connection is open, so keep a desktop client connected while polling with the CLI.
 - INC-004 (test users TestUser1..10, password `galmud-test`, Development and Test only; multi-client tests) is VERIFIED and awaiting acceptance.
 - INC-003 (desktop reference client) is VERIFIED and awaiting acceptance. The project lead should run the acceptance test through the GUI. Evidence: [docs/work.md](../../docs/work.md).
 - Branch `increment-1` (not pushed). Server: `Server/GalMud.Server`. Client: `Client/` (see Client/README.md; ADR 003: Avalonia 12.2.1 + NLua 1.7.9). Tests: `dotnet test Server/GalMud.sln` runs both suites (server tests need Docker).
@@ -13,6 +13,7 @@ Updated: 2026-12-09 (claude, after INC-005)
 
 ## Next
 - INC-006 (pushed reports, command IDs, Navigation window) is agreed in principle as the second half of the piloting split, but not yet authorized with acceptance criteria.
+- Open piloting questions, with the accepted behaviour kept until decided: should a planned GOTO flip and burn by choice to arrive sooner (today it brakes on thrusters only, about 250 km from 300 m/s)? Should yellow alert drop back to green after a flip and burn (today it stays)?
 - Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), screens and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.
 
 ## Archive
