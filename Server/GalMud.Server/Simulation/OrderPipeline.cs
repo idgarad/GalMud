@@ -54,7 +54,9 @@ public sealed class OrderPipeline
             var plan = NavEngine.Plan(sys, ship, action);
             if (!plan.Valid) return InvalidDestination;
 
-            if (ship.Alert == Alert.Green)
+            // An emergency stop cannot wait for ENGAGE: it takes effect at any alert.
+            var emergency = action is ReplaceOrder { Order: StopOrder { Emergency: true } };
+            if (ship.Alert == Alert.Green && !emergency)
             {
                 // A new order replaces any order still waiting.
                 ship.Pending = action;

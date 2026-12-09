@@ -13,7 +13,8 @@ Updated: 2026-12-09 (claude, after INC-006)
 
 ## Next
 - INC-006 (views as client tabs, pushed NAV and GRID feeds, Navigation plot) is VERIFIED and awaits the lead's acceptance. See docs/work.md and ADR 005. To try it: `.\launchclient.ps1 -Environment Test -As TestUser1 -View navigation -Run 'ALERT RED', LIST, 'ORBIT 1 AT 6'`; headless: add `-Cli ... -Wait 3`. INC-006 also fixed an INC-005 defect (an orbit approach set off CAS).
-- Open piloting questions, with the accepted behaviour kept until decided: should a planned GOTO flip and burn by choice to arrive sooner (today it brakes on thrusters only, about 250 km from 300 m/s)? Should yellow alert drop back to green after a flip and burn (today it stays)?
+- INC-007 (flip and burn only for collision avoidance or the new `EMERGENCY STOP`; ALL STOP and every other order brake on the thrusters) is VERIFIED and awaits the lead's acceptance. It also fixed an INC-005 defect: saved APPROACH orders could not be read back.
+- Open piloting question, with today's behaviour kept until decided: should yellow alert drop back to green after a flip and burn (today it stays)? Candidate: an Emergency stop button in the default layout.
 - Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), views and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.
 
 ## Archive

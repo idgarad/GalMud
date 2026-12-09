@@ -184,7 +184,7 @@ Grounded in CX-017 (Navigation) and CX-013 (Conventional Space).
   - The navigation computer and collision avoidance slow a ship to a stop.
   - The hull data holds the positional thrusters' power, likely about 1/10 of the main drive's standard thrust (ASSUMPTION for the tutorial hull: 0.5 m/s²).
   - The thrusters brake planned stops without turning the ship.
-  - Flip and burn is an option chosen from the collision data: when the thrusters cannot stop in time, the ship turns and burns its main drive against its motion. So does an order that needs a hard stop, such as ALL STOP.
+  - Flip and burn is for emergencies only (project lead, 2026-12-09): when collision avoidance acts and the thrusters cannot stop in time, the ship turns and burns its main drive against its motion. The player can call for one with EMERGENCY STOP, which takes effect at once at any alert. Every other order, ALL STOP included, brakes on the thrusters, however long that takes; a planned order never flips by choice to arrive sooner.
   - **Starting a flip and burn immediately puts the ship at yellow alert.**
 - **Hull specs can be exceeded, at a cost.** A ship may be pushed past its stored limits, but doing so causes general hull damage.
 - **The server simulates at a fixed 20 ticks per second.**

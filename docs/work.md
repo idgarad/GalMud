@@ -1,5 +1,47 @@
 # Work authority
 
+## INC-007 · Flip and burn for emergencies only
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09.
+- Lead's decision: "flip and burn should be emergencies only or in response to the CAS."
+- Lead's choice for what counts as an emergency: a new EMERGENCY STOP command. ALL STOP and every other order brake on the thrusters only.
+- This answers the open question from INC-005: a planned GOTO does not flip and burn by choice. Whether yellow alert drops back after a flip stays open; it does not drop today.
+
+**Result (2026-12-09)**
+- **Before the change** (with only the `Emergency` flag added, so the tests compiled): T59, T60 and T62 failed. T61 passed, because the INC-005 engine flipped on any hard stop.
+- **Defect found in INC-005 and fixed here.** Every saved order carried a second JSON `type` key holding the report name. An overriding `Type` property lost `[JsonIgnore]`, and the reader takes the second key. So a saved `APPROACH` order (`"type":"approach"`) could not be read back after a freeze or restart. `Type` is no longer serialized. The reader also accepts the names already written (`approach`, `emergency_stop`), so any approach order saved before this fix still loads. T62 now checks that every order type survives a round trip with one `type` key, and checks the legacy form.
+- **Earlier tests adjusted for the decision:**
+  - T40: ALL STOP now brakes on the thrusters, so it runs 605 s.
+  - T49: its last case uses an emergency stop, and asserts the flip.
+  - T37: HOLD after a 50 m/s push brakes on the thrusters before returning, so it runs 500 s.
+- **Mutation check:** with the green-alert bypass removed, T62 failed ("Strings differ": pending instead of engaged). The file was then restored.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc007" --results-directory Reports`: **client 11 of 11 and server 58 of 58 passed.** Results files: `Reports/inc007_net8.0_20261209151452.trx` and `…151518.trx` (local, git-ignored).
+- **Not done:** no real-host run, and no Emergency stop button in the default layout. The command works from the command line.
+
+**Outcome.** A flip and burn, with its automatic yellow alert, happens only when collision avoidance acts or the player orders an emergency stop.
+
+**Acceptance criteria**
+1. The engine flips and burns only when collision avoidance acted this tick or the active order is an emergency stop. A flip once started continues until the braking is done.
+2. Every other order, ALL STOP included, brakes on the positional thrusters with the nose kept where it was, and leaves the alert as it is. A new order that points behind a moving ship first brakes on the thrusters, then turns and burns toward the destination.
+3. `EMERGENCY STOP` comes to rest, flipping and burning when the thrusters are not enough.
+   - It takes effect at once at any alert, because an emergency cannot wait for ENGAGE; its reply is `status: "engaged"`.
+   - Its order type is reported as `emergency_stop`, and it survives being saved and reloaded.
+   - `SPEED` after it gives `no_active_order`, as after ALL STOP.
+4. A collision-avoidance flip still happens as in INC-005 (T49), and earlier tests still pass.
+
+**Excluded.** Yellow alert dropping back after a flip; any change to collision avoidance or the braking law.
+
+**Stop condition.** All tests pass, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T59 | 1, 2 | Engine: ALL STOP at 300 m/s, green | Never flips; facing kept; alert stays green; at rest within 0.3/0.0005 + 5 s |
+| T60 | 2 | Engine: GOTO a point 20 km behind a ship moving at 300 m/s, no obstacles | Never flips (until the ship has stopped), alert stays green, arrives |
+| T61 | 1, 3 | Engine: emergency stop at 300 m/s, green | Flips on the first tick; yellow alert; at rest within a 180° turn + 0.3/0.005 + 5 s; flip ended |
+| T62 | 3 | Server: `EMERGENCY STOP` at green; `COURSE`; `SPEED 100`; `EMERGENCY`; order JSON round trip | `engaged` at once (no pending order); COURSE shows `emergency_stop`; `no_active_order`; `invalid_arguments`; the flag survives saving to JSON and reading back |
+
 ## INC-006 · Views and live feeds
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09.
@@ -25,7 +67,7 @@
   - The screenshots were captured from the window, not from a person using the client.
   - Plot zoom (mouse wheel) was not exercised by any test or by the real-host run. NOT VERIFIED.
 - **Open questions for the lead.** Current behaviour is kept until decided.
-  - Should a planned GOTO flip and burn by choice, to arrive sooner?
+  - Should a planned GOTO flip and burn by choice, to arrive sooner? (Answered: no. See INC-007.)
   - Should yellow alert drop back to green on its own after a flip and burn?
 
 **Outcome.** The desktop client is organised into views, one tab per bridge station. The server pushes live data, so the Navigation view shows the ship moving and distances changing in real time without polling.

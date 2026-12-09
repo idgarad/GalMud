@@ -28,8 +28,12 @@ public abstract record NavOrder
     public double? SpeedMs { get; init; }
     public bool Override { get; init; }
 
-    /// <summary>The report name of the order.</summary>
-    [JsonIgnore] public abstract string Type { get; }
+    /// <summary>The report name of the order. Not saved: the JSON "type" is the discriminator.</summary>
+    [JsonIgnore] public string Type => ReportName;
+
+    // Protected, so the serializer never writes it. (A public override lost [JsonIgnore] and wrote a second "type"
+    // key, which made a saved APPROACH unreadable.)
+    protected abstract string ReportName { get; }
 
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
 
@@ -44,10 +48,12 @@ public abstract record NavOrder
         using var doc = JsonDocument.Parse(json);
         var type = doc.RootElement.GetProperty("type").GetString() switch
         {
-            "stop" => typeof(StopOrder),
+            // "approach" and "emergency_stop" were written by mistake before INC-007 as a second "type" key, which
+            // JsonDocument reads instead of the first; their own fields still say which order they are.
+            "stop" or "emergency_stop" => typeof(StopOrder),
             "hold" => typeof(HoldOrder),
             "goto" => typeof(GotoOrder),
-            "keep_range" => typeof(KeepRangeOrder),
+            "keep_range" or "approach" => typeof(KeepRangeOrder),
             "orbit" => typeof(OrbitOrder),
             var other => throw new JsonException($"Unknown navigation order type '{other}'."),
         };
@@ -55,28 +61,32 @@ public abstract record NavOrder
     }
 }
 
-/// <summary>ALL STOP: come to rest and stay there.</summary>
+/// <summary>
+/// ALL STOP: come to rest and stay there, braking on the positional thrusters. EMERGENCY STOP
+/// (<see cref="Emergency"/>) may also flip and burn the main drive.
+/// </summary>
 public sealed record StopOrder : NavOrder
 {
-    public override string Type => "stop";
+    public bool Emergency { get; init; }
+    protected override string ReportName => Emergency ? "emergency_stop" : "stop";
 }
 
 /// <summary>HOLD: keep station at <see cref="Anchor"/>, the position when the order took effect.</summary>
 public sealed record HoldOrder(Vec3? Anchor) : NavOrder
 {
-    public override string Type => "hold";
+    protected override string ReportName => "hold";
 }
 
 /// <summary>GOTO: fly to a fixed point, then hold there. The point is fixed when the order is given.</summary>
 public sealed record GotoOrder(Vec3 Point, string Destination) : NavOrder
 {
-    public override string Type => "goto";
+    protected override string ReportName => "goto";
 }
 
 /// <summary>APPROACH / KEEP RANGE: close to <see cref="RangeKm"/> from the target and stay at that range.</summary>
 public sealed record KeepRangeOrder(TargetRef Target, double RangeKm, bool Approach) : NavOrder
 {
-    public override string Type => Approach ? "approach" : "keep_range";
+    protected override string ReportName => Approach ? "approach" : "keep_range";
 }
 
 /// <summary>
@@ -86,7 +96,7 @@ public sealed record KeepRangeOrder(TargetRef Target, double RangeKm, bool Appro
 /// </summary>
 public sealed record OrbitOrder(TargetRef Target, double RadiusKm, int Seed) : NavOrder
 {
-    public override string Type => "orbit";
+    protected override string ReportName => "orbit";
     public OrbitPlane? Plane { get; init; }
 }
 

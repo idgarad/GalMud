@@ -106,7 +106,8 @@ public sealed class Inc005EngineTests
         Order(sys, ship, new ReplaceOrder("hold", new HoldOrder(null)));
         var anchor = ship.PositionKm;
         ship.VelocityKmS = new Vec3(0, 0.05, 0);
-        Run(sys, 120);
+        // INC-007: a hold is not an emergency, so it brakes on the thrusters (about 100 s and 2.5 km), then returns.
+        Run(sys, 500);
         Assert.True((ship.PositionKm - anchor).Length < 0.01, $"drifted {(ship.PositionKm - anchor).Length * 1000:0} m from the anchor");
     }
 
@@ -152,8 +153,8 @@ public sealed class Inc005EngineTests
         var (sys, ship, _) = Scene(Vec3.Zero, new Vec3(0, 500, 0));
         ship.VelocityKmS = new Vec3(0.3, 0, 0);
         Order(sys, ship, new ReplaceOrder("all stop", new StopOrder()));
-        // Flip (at most 180° at the turn rate), then burn the main drive down from 300 m/s.
-        Run(sys, 180 / Hull.TurnRateDegS + 0.3 / Hull.AccelerationKmS2 + 5);
+        // INC-007: ALL STOP brakes on the positional thrusters only (no flip), down from 300 m/s.
+        Run(sys, 0.3 / Hull.ThrusterKmS2 + 5);
         Assert.True(ship.SpeedKmS < 1e-6, $"still moving at {ship.SpeedKmS * 1000:0.000} m/s");
         Assert.Equal("stopped", ship.Phase);
     }
@@ -216,11 +217,13 @@ public sealed class Inc005EngineTests
         Assert.True(closest > 2 * Hull.CollisionRadiusKm + NavEngine.CasMarginKm / 2, $"closest approach {closest * 1000:0} m");
 
         // Before the flip completes only the thrusters brake; red alert is not lowered to yellow.
+        // (INC-007: only an emergency stop flips outside collision avoidance.)
         var (sys4, stopper, _) = Scene(Vec3.Zero, new Vec3(0, 500, 0));
         stopper.VelocityKmS = new Vec3(0.3, 0, 0);
         stopper.Alert = Alert.Red;
-        Order(sys4, stopper, new ReplaceOrder("all stop", new StopOrder()));
+        Order(sys4, stopper, new ReplaceOrder("emergency stop", new StopOrder { Emergency = true }));
         Run(sys4, 10);
+        Assert.True(stopper.FlipAndBurn);
         Assert.InRange(stopper.SpeedKmS * 1000, 300 - 10 * Hull.ThrusterMs2 - 0.1, 300 - 10 * Hull.ThrusterMs2 + 0.1);
         Assert.Equal(Alert.Red, stopper.Alert);
     }

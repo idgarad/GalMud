@@ -83,7 +83,7 @@ public sealed class GameSession
             "WHERE" => _shipId is { } s1 ? await WhereAsync(cmd, s1, ct) : Reply.NotLoggedOn(cmd),
             "LIST" => _shipId is { } s2 ? await ListAsync(cmd, s2, args, ct) : Reply.NotLoggedOn(cmd),
             "SCAN" => _shipId is { } s3 ? await ScanAsync(cmd, s3, args, ct) : Reply.NotLoggedOn(cmd),
-            "ORBIT" or "APPROACH" or "KEEP" or "GOTO" or "HOLD" or "ALL" or "SPEED" =>
+            "ORBIT" or "APPROACH" or "KEEP" or "GOTO" or "HOLD" or "ALL" or "EMERGENCY" or "SPEED" =>
                 _shipId is { } s4 ? await NavOrderAsync(verb, s4, args, ct) : Reply.NotLoggedOn(cmd),
             "ENGAGE" or "ACCEPT" or "CONFIRM" =>
                 _shipId is { } s5 ? OrderReply(cmd, s5, _orders.Confirm(_accountId, s5)) : Reply.NotLoggedOn(cmd),
@@ -229,7 +229,7 @@ public sealed class GameSession
 
     private const string OrderUsage =
         "Usage: ORBIT <target> AT <km> [SPEED <m/s>] | APPROACH <target> [WITHIN <km>] | KEEP RANGE <target> <km> | " +
-        "GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z> | HOLD | ALL STOP | SPEED <m/s> [OVERRIDE].";
+        "GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z> | HOLD | ALL STOP | EMERGENCY STOP | SPEED <m/s> [OVERRIDE].";
 
     /// <summary>Parses a navigation order and submits it to the order pipeline.</summary>
     private async Task<object> NavOrderAsync(string verb, long shipId, IReadOnlyList<string> args, CancellationToken ct)
@@ -280,6 +280,10 @@ public sealed class GameSession
                 return n == 2 && Word(1, "STOP")
                     ? Submit("all stop", shipId, (_, _) => new ReplaceOrder("all stop", new StopOrder()))
                     : Reply.Error("all stop", "invalid_arguments", "Usage: ALL STOP.");
+            case "EMERGENCY":
+                return n == 2 && Word(1, "STOP")
+                    ? Submit("emergency stop", shipId, (_, _) => new ReplaceOrder("emergency stop", new StopOrder { Emergency = true }))
+                    : Reply.Error("emergency stop", "invalid_arguments", "Usage: EMERGENCY STOP.");
             case "SPEED":
             {
                 if (!(n is 2 or 3) || !TryPositive(args[1], out var speed) || (n == 3 && !Word(2, "OVERRIDE")))

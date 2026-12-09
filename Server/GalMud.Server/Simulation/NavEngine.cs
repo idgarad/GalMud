@@ -15,9 +15,10 @@ public sealed record PlanResult(bool Valid, IReadOnlyList<string> Notes)
 /// ship, at a tenth of the main drive or as the hull says. The main drive pushes only along the ship's facing, so
 /// when more than the thrusters is needed the ship turns, at its turn rate, toward where the push is needed.
 /// Planned stops (arrivals, collision avoidance with room to spare) are paced for the thrusters alone, so the ship
-/// keeps its nose forward. When the collision data leaves no room for that, or an order such as ALL STOP needs a
-/// harder stop, the ship flips and burns its main drive against its motion; starting a flip raises the alert to
-/// yellow. Ships are point masses.
+/// keeps its nose forward. Flip and burn (turning to burn the main drive against the motion) is for emergencies
+/// only: when collision avoidance acts and the thrusters leave no room, or for an EMERGENCY STOP. Starting a flip
+/// raises the alert to yellow. Any other hard braking, ALL STOP included, is done on the thrusters. Ships are
+/// point masses.
 /// </summary>
 public static class NavEngine
 {
@@ -234,6 +235,10 @@ public static class NavEngine
         var direction = need / size;
         var speed = ship.SpeedKmS;
         var braking = speed > 1e-9 && Vec3.Dot(direction, ship.VelocityKmS / speed) < FlipCos;
+        // Flip and burn is for emergencies only: collision avoidance acting, or an emergency stop. A flip once
+        // started finishes its braking. Any other hard braking is done on the thrusters, with the nose kept.
+        if (braking && !ship.FlipAndBurn && !(ship.CasEngaged || ship.Order is StopOrder { Emergency: true }))
+            return (need.ClampLength(thrusters), ship.Facing);
         if (braking && !ship.FlipAndBurn)
         {
             ship.FlipAndBurn = true;
