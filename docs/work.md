@@ -119,7 +119,7 @@ This replaces the braking-power revision above.
 
 ## INC-004 · Built-in test users and multi-client connections
 
-**Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09.
+**Status:** ACCEPTED by the project lead on 2026-12-09, as built at commit 192c132 (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09.
 
 **Result (2026-12-09)**
 - Code:
@@ -169,7 +169,7 @@ This replaces the braking-power revision above.
 
 ## INC-003 · Desktop reference client (minimal)
 
-**Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09.
+**Status:** ACCEPTED by the project lead on 2026-12-09, as built at commit 8aa652c, the launch scripts included (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09.
 
 **Result (2026-12-09)**
 - Code: [Client/](../Client) (core, desktop app, `galmud-cli` runner, default layout, client tests) and [Server/GalMud.Server.Tests/Inc003Tests.cs](../Server/GalMud.Server.Tests/Inc003Tests.cs) (T29). Usage: [Client/README.md](../Client/README.md). Stack decision: ADR 003. The client projects were added to `Server/GalMud.sln`, so the existing check command now runs both suites.
