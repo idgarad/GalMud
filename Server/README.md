@@ -31,7 +31,10 @@ Connect a WebSocket to `/ws`. Each text message is one command, and each command
 | `LOGON <name> <password> [SHIP <id>]` | `ship`. Connects to the last ship, or to the ship given if the account owns it. |
 | `WHERE` | `ship`, `fix` (own position: `system`, `frame`, `km`, `velocityKmS`, `state`), and `objects` (the 5 nearest Channel 1 objects) |
 | `LIST [CHANNEL <n>]` | `channel`, `objects` (all objects on the channel, nearest first). Defaults to channel 1. Channel 0 is refused. |
+| `SCAN [PASSIVE]` | `mode` (`passive`), `maxRangeKm` (100), `contacts` (every other ship within range, nearest first). |
 
 Each object has these fields: `index` (a short reference, stable for the session), `id`, `source` (`ch1`), `kind`, `name` (`null` if unknown), `rangeKm`, `bearing` and `pitch` (degrees, measured against the system grid).
+
+A scan contact carries presence and geometry only: `index`, `id` (an opaque `contact:<n>` reference, stable for the session, that never encodes which ship it is), `source` (`scan:passive`), `rangeKm`, `bearing` and `pitch`. It has no name, kind or hull. A scan contact is not yet linked to the same object's Channel 1 entry, so the derelict appears both as a beacon in `LIST` and as a contact in `SCAN`.
 
 An error looks like `{"cmd": "...", "ok": false, "error": {"code": "...", "message": "..."}}`. The codes are `invalid_arguments`, `name_taken`, `logon_failed`, `ship_not_available`, `not_logged_on`, `channel_restricted`, `unknown_channel` and `unknown_command`.

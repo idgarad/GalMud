@@ -1,5 +1,46 @@
 # Work authority
 
+## INC-002 · Passive SCAN
+
+**Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09.
+
+**Result (2026-12-09)**
+- Code: `Protocol/GameSession.cs` (SCAN), `World/WorldStore.cs` (`GetPassiveContactsAsync`), `World/Sensors.cs` (range constant). Tests: [Server/GalMud.Server.Tests/Inc002Tests.cs](../Server/GalMud.Server.Tests/Inc002Tests.cs). The INC-001 tests' shared helpers moved to `Infrastructure/GameTestBase.cs` with no change in behaviour.
+- **Before implementation:** `dotnet test Server/GalMud.sln`. The 5 new tests failed, each because the server answered `unknown_command`, and the 23 INC-001 tests passed after the helper move.
+- **After implementation:** `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc002" --results-directory Reports`. **28 passed, 0 failed, 0 skipped.** `dotnet build --no-incremental`: 0 warnings. Results file: `Reports/inc002_net8.0_20261209114347.trx` (local, git-ignored).
+- One test check was replaced during review. T17 compared the contact ID to the derelict's row ID, which could match by coincidence in a fresh database. T19 now shows instead that two accounts' different derelicts get the same session-scoped contact ID. A second review fix numbers new contacts nearest first instead of in database row order. The smoke test ran before that change; the change only affects how several new contacts are numbered. The full suite passed after it, but no test checks that numbering order.
+- **Smoke test on the real host:** the INC-001 procedure (Kestrel on 127.0.0.1:5200, real postgres:16-alpine, .NET `ClientWebSocket`) with `SCAN` and `SCAN DIRECTIONAL` added. `SCAN` returned one contact, `contact:1` at `rangeKm: 20`, source `scan:passive`, with no name or kind. `SCAN DIRECTIONAL` was refused with `invalid_arguments`. Afterwards no server process, listener or container remained.
+
+**Limitations**
+- The INC-001 limitations still apply (in-memory test host, centre-to-centre ranges, grid-relative bearings, static bodies, no TLS).
+- A scan contact is not linked to the same object's Channel 1 entry: the derelict has one index as a beacon and another as a contact.
+- Every ship is treated as emitting, because running dark does not exist yet. The 100 km range is one constant for every ship, not per hull or sensor.
+
+**Outcome.** A logged-on player can run a passive scan and find the derelict near the spawn point as an unidentified contact. Together with INC-001 this meets the server side of the MVP definition in [product.md](product.md) ("create a user, connect to the ship, scan and find the derelict").
+
+**Acceptance criteria**
+1. `SCAN` (also `SCAN PASSIVE`) returns every other ship in the observer's system within the passive range of **100 km** (working assumption, product.md, Sensing). A ship at exactly 100 km is included.
+2. Passive scanning detects emitting ships. Running dark does not exist yet, so every ship currently counts as emitting (decided 2026-12-09).
+3. Each contact gives only presence and geometry: a session index, an opaque contact ID, source `scan:passive`, range, bearing and pitch. It gives no name, kind, hull or database ID.
+4. A contact keeps its index and ID across repeated scans in the same session.
+5. The observer's own ship, and ships in other systems, are never reported.
+6. `SCAN` before logon is refused with `not_logged_on`. Other arguments are refused with `invalid_arguments`.
+7. INC-001 tests still pass.
+
+**Excluded.** Directional scan, LIDAR, running dark, correlating a scan contact with its Channel 1 beacon, fixed bodies in scan results, movement, client UI.
+
+**Stop condition.** All tests pass, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T17 | 1, 3 | SCAN after registering | ok, mode `passive`. Exactly 1 contact: the derelict at 20 km (±0.001), source `scan:passive`. No name, kind or hull fields; the ID has the form `contact:<n>` |
+| T18 | 1 | Ships added at exactly 100 km and at 100.001 km | The one at 100 km is reported; the one beyond is not |
+| T19 | 5 | Two accounts (their ships share coordinates in separate systems) | Each sees only its own derelict. The two contacts have the same ID although the derelicts' row IDs differ, so the ID does not encode the ship |
+| T20 | 4 | SCAN twice, and SCAN PASSIVE | Same contact ID and index each time |
+| T21 | 6 | SCAN before logon; `SCAN FOO`; `SCAN PASSIVE X` | `not_logged_on`; `invalid_arguments` twice |
+
 ## INC-001 · Logon, WHERE, LIST
 
 **Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-08.

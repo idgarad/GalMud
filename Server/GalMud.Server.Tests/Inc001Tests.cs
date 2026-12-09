@@ -10,60 +10,15 @@ namespace GalMud.Server.Tests;
 /// Each test uses fresh account names so tests can share one database.
 /// </summary>
 [Collection(DatabaseCollection.Name)]
-public sealed class Inc001Tests : IAsyncLifetime
+public sealed class Inc001Tests : GameTestBase
 {
-    private const string Password = "correct-horse-1";
-    private readonly PostgresFixture _db;
-    private GameServer _server = null!;
-
-    public Inc001Tests(PostgresFixture db) => _db = db;
-
-    public Task InitializeAsync()
-    {
-        _server = new GameServer(_db.ConnectionString);
-        return Task.CompletedTask;
-    }
-
-    public async Task DisposeAsync() => await _server.DisposeAsync();
-
-    private static string NewName() => "p" + Guid.NewGuid().ToString("N")[..12];
-
-    private static void AssertOk(JsonElement reply) =>
-        Assert.True(reply.GetProperty("ok").GetBoolean(), $"expected ok, got: {reply}");
-
-    private static void AssertError(JsonElement reply, string code)
-    {
-        Assert.False(reply.GetProperty("ok").GetBoolean(), $"expected error {code}, got: {reply}");
-        Assert.Equal(code, reply.GetProperty("error").GetProperty("code").GetString());
-    }
-
-    /// <summary>Registers a new account and returns a session logged on to it.</summary>
-    private async Task<(GameClient Client, string Name)> RegisterAndLogonAsync()
-    {
-        var name = NewName();
-        var client = await _server.ConnectAsync();
-        AssertOk(await client.SendAsync($"REGISTER {name} {Password}"));
-        AssertOk(await client.SendAsync($"LOGON {name} {Password}"));
-        return (client, name);
-    }
-
-    private async Task<long> ScalarAsync(string sql, params object[] args)
-    {
-        await using var conn = new NpgsqlConnection(_db.ConnectionString);
-        await conn.OpenAsync();
-        await using var cmd = new NpgsqlCommand(sql, conn);
-        foreach (var a in args) cmd.Parameters.AddWithValue(a);
-        return Convert.ToInt64(await cmd.ExecuteScalarAsync());
-    }
-
-    private static JsonElement[] Objects(JsonElement reply) =>
-        reply.GetProperty("objects").EnumerateArray().ToArray();
+    public Inc001Tests(PostgresFixture db) : base(db) { }
 
     [Fact]
     public async Task T01_Register_CreatesHomeSystemFromTemplate()
     {
         var name = NewName();
-        await using var client = await _server.ConnectAsync();
+        await using var client = await Server.ConnectAsync();
         AssertOk(await client.SendAsync($"REGISTER {name} {Password}"));
 
         const string acct = "(SELECT id FROM accounts WHERE name = $1)";
@@ -84,7 +39,7 @@ public sealed class Inc001Tests : IAsyncLifetime
     public async Task T02_Register_DuplicateNameAnyCase_IsRejected()
     {
         var name = NewName();
-        await using var client = await _server.ConnectAsync();
+        await using var client = await Server.ConnectAsync();
         AssertOk(await client.SendAsync($"REGISTER {name} {Password}"));
         AssertError(await client.SendAsync($"REGISTER {name.ToUpperInvariant()} {Password}"), "name_taken");
         Assert.Equal(1, await ScalarAsync(
@@ -99,7 +54,7 @@ public sealed class Inc001Tests : IAsyncLifetime
     [InlineData("REGISTER goodname short")]                // password too short
     public async Task T03_Register_InvalidArguments_CreatesNothing(string command)
     {
-        await using var client = await _server.ConnectAsync();
+        await using var client = await Server.ConnectAsync();
         var before = await ScalarAsync("SELECT count(*) FROM accounts");
         AssertError(await client.SendAsync(command), "invalid_arguments");
         Assert.Equal(before, await ScalarAsync("SELECT count(*) FROM accounts"));
@@ -109,7 +64,7 @@ public sealed class Inc001Tests : IAsyncLifetime
     public async Task T04_Logon_WrongPasswordOrUnknownAccount_SameError()
     {
         var name = NewName();
-        await using var client = await _server.ConnectAsync();
+        await using var client = await Server.ConnectAsync();
         AssertOk(await client.SendAsync($"REGISTER {name} {Password}"));
         AssertError(await client.SendAsync($"LOGON {name} wrong-password-9"), "logon_failed");
         AssertError(await client.SendAsync($"LOGON {NewName()} {Password}"), "logon_failed");
@@ -121,7 +76,7 @@ public sealed class Inc001Tests : IAsyncLifetime
     [InlineData("LIST")]
     public async Task T05_CommandsBeforeLogon_AreRefused(string command)
     {
-        await using var client = await _server.ConnectAsync();
+        await using var client = await Server.ConnectAsync();
         AssertError(await client.SendAsync(command), "not_logged_on");
     }
 
@@ -132,7 +87,7 @@ public sealed class Inc001Tests : IAsyncLifetime
         var shipA = (await first.SendAsync("WHERE")).GetProperty("ship").GetProperty("id").GetInt64();
         await first.DisposeAsync();
 
-        await using var second = await _server.ConnectAsync();
+        await using var second = await Server.ConnectAsync();
         var logon = await second.SendAsync($"LOGON {name} {Password}");
         AssertOk(logon);
         Assert.Equal(shipA, logon.GetProperty("ship").GetProperty("id").GetInt64());
@@ -170,7 +125,7 @@ public sealed class Inc001Tests : IAsyncLifetime
 
         // The reported position must be the stored ship position (compare to 1 m).
         var km = fix.GetProperty("km").EnumerateArray().Select(e => e.GetDouble()).ToArray();
-        await using var conn = new NpgsqlConnection(_db.ConnectionString);
+        await using var conn = new NpgsqlConnection(Db.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand("SELECT x_km, y_km, z_km FROM ships WHERE id = $1", conn);
         cmd.Parameters.AddWithValue(shipId);
@@ -260,7 +215,7 @@ public sealed class Inc001Tests : IAsyncLifetime
         await client.DisposeAsync();
 
         // A second server instance on the same database re-runs startup schema application.
-        await using var restarted = new GameServer(_db.ConnectionString);
+        await using var restarted = new GameServer(Db.ConnectionString);
         await using var again = await restarted.ConnectAsync();
         AssertOk(await again.SendAsync($"LOGON {name} {Password}"));
         Assert.Equal(1, await ScalarAsync("SELECT count(*) FROM schema_version WHERE version = 1"));
@@ -272,7 +227,7 @@ public sealed class Inc001Tests : IAsyncLifetime
         var (client, name) = await RegisterAndLogonAsync();
         await client.DisposeAsync();
 
-        await using var conn = new NpgsqlConnection(_db.ConnectionString);
+        await using var conn = new NpgsqlConnection(Db.ConnectionString);
         await conn.OpenAsync();
         await using var cmd = new NpgsqlCommand("SELECT password_hash FROM accounts WHERE name = $1", conn);
         cmd.Parameters.AddWithValue(name);

@@ -21,6 +21,12 @@ public sealed class GameSession
     /// <summary>Session-scoped short references ("TARGET 1"), assigned on first appearance and never reused.</summary>
     private readonly Dictionary<string, int> _indexes = new();
 
+    /// <summary>
+    /// Opaque session-scoped references for scan contacts, keyed by the server's ship ID. A contact keeps
+    /// its reference across scans (the crew is tracking it), but the reference never reveals the ship's ID.
+    /// </summary>
+    private readonly Dictionary<long, string> _contactIds = new();
+
     public GameSession(AccountStore accounts, WorldStore world)
     {
         _accounts = accounts;
@@ -41,6 +47,7 @@ public sealed class GameSession
             "LOGON" => await LogonAsync(cmd, args, ct),
             "WHERE" => _shipId is { } s1 ? await WhereAsync(cmd, s1, ct) : Reply.NotLoggedOn(cmd),
             "LIST" => _shipId is { } s2 ? await ListAsync(cmd, s2, args, ct) : Reply.NotLoggedOn(cmd),
+            "SCAN" => _shipId is { } s3 ? await ScanAsync(cmd, s3, args, ct) : Reply.NotLoggedOn(cmd),
             _ => Reply.Error(cmd, "unknown_command", $"Unknown command '{args[0]}'."),
         };
     }
@@ -81,6 +88,7 @@ public sealed class GameSession
 
         _shipId = result.ShipId;
         _indexes.Clear();
+        _contactIds.Clear();
         var fix = await _world.GetFixAsync(result.ShipId, ct)
             ?? throw new InvalidOperationException($"Account's ship {result.ShipId} does not exist.");
         return new { cmd, ok = true, ship = Reply.Ship(fix) };
@@ -135,6 +143,46 @@ public sealed class GameSession
             ?? throw new InvalidOperationException($"Session ship {shipId} does not exist.");
         var objects = Describe(fix, await _world.GetChannel1Async(fix.SystemId, fix.Id, ct)).ToArray();
         return new { cmd, ok = true, channel, objects };
+    }
+
+    // SCAN [PASSIVE]
+    private async Task<object> ScanAsync(string cmd, long shipId, IReadOnlyList<string> args, CancellationToken ct)
+    {
+        if (args.Count > 2 || (args.Count == 2 && !args[1].Equals("PASSIVE", StringComparison.OrdinalIgnoreCase)))
+            return Reply.Error(cmd, "invalid_arguments", "Usage: SCAN [PASSIVE].");
+
+        var fix = await _world.GetFixAsync(shipId, ct)
+            ?? throw new InvalidOperationException($"Session ship {shipId} does not exist.");
+        var found = await _world.GetPassiveContactsAsync(fix.SystemId, fix.Id, fix.PositionKm, Sensors.PassiveRangeKm, ct);
+
+        // A passive contact carries presence and geometry only: no name, kind, hull or ship ID.
+        // References are assigned after sorting, so new contacts are numbered nearest first.
+        var contacts = found
+            .Select(c => (c.ShipId, rel: Relative.From(fix.PositionKm, c.PositionKm)))
+            .OrderBy(x => x.rel.RangeKm)
+            .ThenBy(x => x.ShipId)
+            .Select(x => (id: ContactIdOf(x.ShipId), x.rel))
+            .Select(x => new
+            {
+                index = IndexOf(x.id),
+                id = x.id,
+                source = "scan:passive",
+                rangeKm = x.rel.RangeKm,
+                bearing = x.rel.Bearing,
+                pitch = x.rel.Pitch,
+            })
+            .ToArray();
+        return new { cmd, ok = true, mode = "passive", maxRangeKm = Sensors.PassiveRangeKm, contacts };
+    }
+
+    private string ContactIdOf(long shipId)
+    {
+        if (!_contactIds.TryGetValue(shipId, out var id))
+        {
+            id = "contact:" + (_contactIds.Count + 1).ToString(CultureInfo.InvariantCulture);
+            _contactIds[shipId] = id;
+        }
+        return id;
     }
 
     /// <summary>Orders objects nearest-first, gives each its session index, and adds range, bearing and pitch.</summary>

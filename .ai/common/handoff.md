@@ -1,15 +1,17 @@
 # Handoff
 
-Updated: 2026-12-08 (claude)
+Updated: 2026-12-09 (claude)
 
 ## State
-- INC-001 (logon, WHERE, LIST) is VERIFIED and awaiting the project lead's acceptance. Result and evidence: [docs/work.md](../../docs/work.md).
+- INC-001 (logon, WHERE, LIST) is VERIFIED and awaiting the project lead's acceptance.
+- INC-002 (passive SCAN) is VERIFIED and awaiting acceptance. Evidence for both: [docs/work.md](../../docs/work.md).
+- With INC-002, the server side of the MVP definition is met (product.md: create a user, connect to the ship, scan and find the derelict). The MVP's acceptance is meant to run through the desktop reference client, which does not exist yet.
 - Branch `increment-1` (not pushed). Stack: .NET 8 + PostgreSQL (ADR 002). Server: `Server/GalMud.Server`. Tests: `dotnet test Server/GalMud.sln` (needs Docker).
 - Owner: UNASSIGNED - REQUIRES OWNER DESIGNATION.
 
 ## Next
-- The project lead accepts or rejects INC-001, then chooses the next increment. The natural next step is the tutorial: orbit (coverage orbit), passive scan report, directional scan, ship LIDAR. See the tutorial sequence in docs/product.md.
-- No increment is authorized beyond INC-001.
+- Proposed, not authorized: INC-003, a minimal desktop reference client (connect, register, logon, raw command and JSON panel, a few Lua-defined windows and macro buttons) used to run the MVP acceptance. Choose and record the UI framework and the Lua engine first, after checking their current maintenance.
+- After the MVP: the console model (several devices per session, channel subscription, pushed messages, command IDs), screens and grants, doctrine scripting. Design is in docs/product.md and docs/architecture.md.
 
 ## Archive
-- .ai/archive/claude/20261208T193608-design-intake.jsonl.gz (email redacted): the design conversation up to the start of the docs write-up. A later archive covers INC-001.
+- .ai/archive/claude/20261208T193608-design-intake.jsonl.gz and 20261208T215704-inc001.jsonl.gz (email redacted). A later archive covers the LCI design and INC-002.

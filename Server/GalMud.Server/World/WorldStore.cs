@@ -38,6 +38,34 @@ public sealed class WorldStore
     }
 
     /// <summary>
+    /// What a passive scan detects: every other ship in the system whose centre is within
+    /// <paramref name="rangeKm"/> (inclusive) of <paramref name="observerKm"/>. Passive scanning detects
+    /// emitting ships; running dark is not modelled yet, so every ship counts as emitting.
+    /// </summary>
+    public async Task<IReadOnlyList<PassiveContact>> GetPassiveContactsAsync(long systemId, long observerShipId,
+        Vec3 observerKm, double rangeKm, CancellationToken ct = default)
+    {
+        // Squared distance avoids sqrt rounding at the boundary.
+        await using var cmd = _db.CreateCommand(
+            """
+            SELECT id, x_km, y_km, z_km FROM ships
+            WHERE system_id = $1 AND id <> $2
+              AND (x_km - $3) * (x_km - $3) + (y_km - $4) * (y_km - $4) + (z_km - $5) * (z_km - $5) <= $6 * $6
+            """);
+        cmd.Parameters.AddWithValue(systemId);
+        cmd.Parameters.AddWithValue(observerShipId);
+        cmd.Parameters.AddWithValue(observerKm.X);
+        cmd.Parameters.AddWithValue(observerKm.Y);
+        cmd.Parameters.AddWithValue(observerKm.Z);
+        cmd.Parameters.AddWithValue(rangeKm);
+        var list = new List<PassiveContact>();
+        await using var r = await cmd.ExecuteReaderAsync(ct);
+        while (await r.ReadAsync(ct))
+            list.Add(new PassiveContact(r.GetInt64(0), new Vec3(r.GetDouble(1), r.GetDouble(2), r.GetDouble(3))));
+        return list;
+    }
+
+    /// <summary>
     /// What Channel 1 carries in a system: every fixed body; every other ship with its transponder on
     /// (identified by name); and every ship broadcasting a distress beacon with its transponder off
     /// (kind <c>beacon</c>, no name, no hull). The observing ship is excluded.
