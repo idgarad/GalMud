@@ -27,3 +27,4 @@ Updated: 2026-12-09 (claude, after INC-008)
 - .ai/archive/claude/20261209T142429-inc005-accepted.jsonl.gz covers the braking, thrusters and flip-and-burn revisions and INC-005's acceptance (email redacted; full transcript, overlapping the previous archive).
 - .ai/archive/claude/20261209T145017-inc006-views.jsonl.gz covers INC-005's acceptance record, INC-003/004 acceptance and INC-006 (email redacted; full transcript up to the archive point).
 - .ai/archive/claude/20261209T151542-inc007-emergency-flip.jsonl.gz covers INC-007 (email redacted; full transcript up to the archive point, overlapping the INC-006 archive).
+- .ai/archive/claude/20261209T165034-inc008-warpto.jsonl.gz covers INC-008, WARPTO, and the navigation-parity roadmap (email redacted; full transcript up to the archive point, overlapping the INC-007 archive).
