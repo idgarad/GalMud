@@ -23,6 +23,11 @@
 
   <ItemGroup>
     <ProjectReference Include="..\GalMud.Server\GalMud.Server.csproj" />
+    <ProjectReference Include="..\..\Client\GalMud.Client.Core\GalMud.Client.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\..\Client\layouts\*.lua" Link="layouts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

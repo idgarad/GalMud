@@ -7,6 +7,14 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GalMud.Server", "GalMud.Ser
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GalMud.Server.Tests", "GalMud.Server.Tests\GalMud.Server.Tests.csproj", "{8AD2DF73-B285-4DF9-810B-E3B9AD92A2EA}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GalMud.Client.Core", "..\Client\GalMud.Client.Core\GalMud.Client.Core.csproj", "{C7F8C2D9-EE6F-486A-B8C3-D81A288D2256}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GalMud.Client.Tests", "..\Client\GalMud.Client.Tests\GalMud.Client.Tests.csproj", "{E32D40E7-291C-4B5A-A4CE-095186126001}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GalMud.Client", "..\Client\GalMud.Client\GalMud.Client.csproj", "{F78B73EE-D69A-4163-9F1A-6A21243EBC51}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "GalMud.Client.Cli", "..\Client\GalMud.Client.Cli\GalMud.Client.Cli.csproj", "{454841BF-107C-4313-BEB5-C5F8E181717F}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -24,5 +32,21 @@ Global
 		{8AD2DF73-B285-4DF9-810B-E3B9AD92A2EA}.Debug|Any CPU.Build.0 = Debug|Any CPU
 		{8AD2DF73-B285-4DF9-810B-E3B9AD92A2EA}.Release|Any CPU.ActiveCfg = Release|Any CPU
 		{8AD2DF73-B285-4DF9-810B-E3B9AD92A2EA}.Release|Any CPU.Build.0 = Release|Any CPU
+		{C7F8C2D9-EE6F-486A-B8C3-D81A288D2256}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{C7F8C2D9-EE6F-486A-B8C3-D81A288D2256}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{C7F8C2D9-EE6F-486A-B8C3-D81A288D2256}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{C7F8C2D9-EE6F-486A-B8C3-D81A288D2256}.Release|Any CPU.Build.0 = Release|Any CPU
+		{E32D40E7-291C-4B5A-A4CE-095186126001}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{E32D40E7-291C-4B5A-A4CE-095186126001}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{E32D40E7-291C-4B5A-A4CE-095186126001}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{E32D40E7-291C-4B5A-A4CE-095186126001}.Release|Any CPU.Build.0 = Release|Any CPU
+		{F78B73EE-D69A-4163-9F1A-6A21243EBC51}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{F78B73EE-D69A-4163-9F1A-6A21243EBC51}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{F78B73EE-D69A-4163-9F1A-6A21243EBC51}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{F78B73EE-D69A-4163-9F1A-6A21243EBC51}.Release|Any CPU.Build.0 = Release|Any CPU
+		{454841BF-107C-4313-BEB5-C5F8E181717F}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{454841BF-107C-4313-BEB5-C5F8E181717F}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{454841BF-107C-4313-BEB5-C5F8E181717F}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{454841BF-107C-4313-BEB5-C5F8E181717F}.Release|Any CPU.Build.0 = Release|Any CPU
 	EndGlobalSection
 EndGlobal

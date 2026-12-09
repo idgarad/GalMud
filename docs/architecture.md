@@ -36,6 +36,23 @@ Intent and premise: [product.md](product.md).
 
 **Owner.** Idgarad Lyracant (project lead). **Status.** Approved by the project lead on 2026-12-08.
 
+## ADR 003 · Desktop reference client: Avalonia and NLua
+
+**Context.** The reference client is the desktop client and the user acceptance test interface (product.md, LCI). Its look is customised with Lua layout scripts, which players will share, so a script must be unable to reach files, the OS or the network, and must not be able to hang the client.
+
+**Decision.** The client is a C# / .NET 8 desktop app built with **Avalonia 12.2.1**. It runs layout scripts with **NLua 1.7.9**, which wraps native Lua 5.4 through KeraLua. The client is split into a UI-free core library (connection, raw log, Lua host, window model), a thin Avalonia app, and a command-line runner that executes commands through the same core and prints the results, for automated and agent testing.
+
+**Evidence.** NuGet, checked 2026-12-09: Avalonia 12.2.1 was published 2026-12-01 and targets net8.0 and net10.0; NLua 1.7.9 was published 2026-05-01; LuaCSharp 0.5.8 was published 2026-10-25. A spike (`.ai/claude/spikes/spike-nlua`, not kept in the repo) showed that NLua can remove `os`, `io`, `package`, `load`, `debug` and `luanet` from a state, stop `while true do end` with a debug-hook time budget (stopped at 201 ms against a 200 ms budget), and keep the state usable afterwards.
+
+**Alternatives.**
+- **LuaCSharp 0.5.8:** pure managed Lua 5.2, active. Not chosen because it is pre-1.0 and its API has changed between minor versions. Reconsider if native code becomes a problem.
+- **MoonSharp:** the last stable release is from 2016; 3.0 is a beta. Not chosen.
+- **WPF:** Windows only. Not chosen, so the client can later run on other desktops.
+
+**Consequences.** One language across the server and the client. NLua ships native Lua binaries, one per platform. A layout script's run time can be capped, but **its memory cannot be** (JUDGMENT: acceptable for a client-side script that only formats data; revisit before layouts are shared through the server). Lua in this client is presentation only: layout scripts cannot send commands. Macro buttons hold fixed command strings.
+
+**Owner.** Idgarad Lyracant (project lead). **Status.** Decided under the INC-003 authorization, 2026-12-09.
+
 ## Home systems (decided in intent, design proposed)
 
 The decided behaviour is in product.md. Proposed (JUDGMENT): model the home system as a campaign of kind `home`, one per account, holding systems created from a fixed template instead of an imported territory. Season campaigns and the home campaign then share the same simulation, commands and test sites. Every gameplay feature must have a fixture in the home template, which makes the template the shared test environment.

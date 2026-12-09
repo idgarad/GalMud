@@ -1,0 +1,46 @@
+# GalMud reference client
+
+The desktop client and the user acceptance test interface. Design: [ADR 003](../docs/architecture.md). Scope: [docs/work.md](../docs/work.md) (INC-003). Server protocol: [Server/README.md](../Server/README.md).
+
+| Project | What it is |
+|---|---|
+| `GalMud.Client.Core` | Connection, raw log, Lua layout host, window model. No UI. Every surface below uses it. |
+| `GalMud.Client` | The desktop app (Avalonia). |
+| `GalMud.Client.Cli` | `galmud-cli`: runs commands through the core and prints the raw log and the layout's windows. For automated checks and agents. |
+| `GalMud.Client.Tests` | Tests that need no server. The end-to-end test against a real server is `Server/GalMud.Server.Tests/Inc003Tests.cs`. |
+| `layouts/default.lua` | The default layout. |
+
+## Run
+
+Start the server first (see Server/README.md). Then:
+
+```powershell
+dotnet run --project Client/GalMud.Client -- [--url ws://127.0.0.1:5200/ws] [--layout path\to\layout.lua]
+```
+
+The client connects on start. Type commands in the bottom box (Enter sends, Up/Down recalls), or use the macro buttons. The raw log on the right shows every command sent and every reply exactly as received. The one exception is that passwords in `REGISTER` and `LOGON` are shown as `********`, and the recall history keeps only the masked form.
+
+Command-line runner (each argument is one command; `-` reads commands from standard input):
+
+```powershell
+dotnet run --project Client/GalMud.Client.Cli -- "LOGON <name> <password>" WHERE LIST SCAN
+```
+
+Commands given as arguments, including passwords, are visible to other processes on the machine. Use test accounts.
+
+## Layouts
+
+A layout is a Lua script that declares windows and macro buttons and turns replies into window content. The API is documented at the top of [layouts/default.lua](layouts/default.lua).
+
+- Layouts present data only. They cannot send commands; a macro button holds a fixed command.
+- They run sandboxed: `os`, `io`, `package`, `require`, `load`, `loadfile`, `dofile`, `debug`, `collectgarbage` and `luanet` are removed. Each call into a layout has a 1-second budget, after which it is stopped and the error shown in the log.
+- An error in a layout is shown in the log and never stops the raw log or later replies. If the layout fails to load, the client still runs with the raw log and command box.
+- JSON `null` arrives as `nil`.
+
+## Test
+
+```powershell
+dotnet test Server/GalMud.sln
+```
+
+This runs the server and client tests. Docker is needed for the server tests.

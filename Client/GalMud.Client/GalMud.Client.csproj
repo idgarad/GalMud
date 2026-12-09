@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+    <AssemblyName>GalMud</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <!-- CS9057: Avalonia 12's analyzers and XAML generators need a newer compiler than the .NET 8.0.400 SDK.
+         They only serve XAML, and this app builds its UI in code, so nothing is lost (ADR 003, INC-003 limitations). -->
+    <NoWarn>$(NoWarn);CS9057</NoWarn>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Avalonia" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Desktop" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Themes.Fluent" Version="12.2.1" />
+    <PackageReference Include="Avalonia.Fonts.Inter" Version="12.2.1" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\GalMud.Client.Core\GalMud.Client.Core.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="..\layouts\*.lua" Link="layouts\%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
+</Project>

@@ -1,5 +1,52 @@
 # Work authority
 
+## INC-003 · Desktop reference client (minimal)
+
+**Status:** VERIFIED (not yet accepted). Authorized by the project lead on 2026-12-09.
+
+**Result (2026-12-09)**
+- Code: [Client/](../Client) (core, desktop app, `galmud-cli` runner, default layout, client tests) and [Server/GalMud.Server.Tests/Inc003Tests.cs](../Server/GalMud.Server.Tests/Inc003Tests.cs) (T29). Usage: [Client/README.md](../Client/README.md). Stack decision: ADR 003. The client projects were added to `Server/GalMud.sln`, so the existing check command now runs both suites.
+- **Test order:** the core was written before its tests, so there is no failing-first run. Instead, three deliberate breaks were made in the core (sandbox removal disabled, the `*` handler skipped, password masking disabled). Each was caught: T22, T25 and T27 failed, and so did T29. The code was then restored.
+- **Defects found by the tests and fixed:** JSON integers reached Lua as floats (a C# `?:` between `long` and `double`), and errors from API calls showed NLua's generic wrapper text instead of their message.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental`: 0 warnings, 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc003" --results-directory Reports`: **client 7 of 7 and server 29 of 29 passed.** Results files: `Reports/inc003_net8.0_20261209121103.trx` and `…121111.trx` (local, git-ignored).
+- **Real host, runner:** with Kestrel on 127.0.0.1:5200 and a fresh postgres:16-alpine, `galmud-cli` ran REGISTER, LOGON, WHERE, LIST, SCAN and LIST CHANNEL 0 and exited with 0. Passwords showed as `********`. The windows were filled by the default layout: Ship showed Tutorial Vessel, Channel 1 the 7 objects with the beacon "(unidentified)" at 20.0 km, Contacts `contact:1` at 20.0 km, and Status the Channel 0 refusal.
+- **Real host, desktop app:** launched against the same server; it connected on start. The MVP sequence was driven through Windows UI Automation: text set in the command box, then the Send, Where, List and Scan buttons invoked. Screenshots showed the windows filled as above and the raw log showing each command and reply. From the first screenshot, list rows were cut off and too widely spaced; rows were then made compact and lists scroll sideways, and a second screenshot confirmed the fix. Afterwards the client, server and container were stopped and checked gone.
+
+**Limitations**
+- Password masking was tested in the core (T27, T29); on screen it was not observed, because UI Automation does not expose the log text. The app shows the same log entries the tests check.
+- The desktop app itself has no automated tests; it was checked by the run and screenshots above. It holds no game logic.
+- Avalonia 12's analyzers and XAML generators need a newer compiler than the .NET 8.0.400 SDK, so they do not run (warning CS9057 is suppressed in the app project with a comment). The app builds its UI in code, so nothing is lost; a newer SDK would remove the suppression.
+- A layout script's memory use is not limited (ADR 003). Layouts are local files; storing them on the server is excluded.
+- The window grid is fixed at 2 columns and the window size is not remembered.
+
+**Outcome.** A desktop client that connects to the server, lets the player register and log on, shows every command and raw JSON reply, and presents replies through a Lua layout with windows and macro buttons. It is the user acceptance test interface from now on. A command-line runner uses the same core, so automated tests and agents exercise the same code.
+
+**Acceptance criteria**
+1. Stack per ADR 003: Avalonia 12.2.1 app, NLua 1.7.9 layout scripts, UI-free core library, command-line runner.
+2. The client connects to a server URL (default `ws://127.0.0.1:5200/ws`), sends one command at a time and shows each reply.
+3. A raw log panel shows every command sent and every reply received, exactly as received. The only change: in `REGISTER` and `LOGON` the password is shown as `********`.
+4. A Lua layout declares windows (text or list), macro buttons (label and a fixed command) and handlers per reply type. The default layout has Ship, Channel 1, Contacts and Status windows and Where, List and Scan buttons.
+5. Layout scripts are sandboxed: no `os`, `io`, `package`, `require`, `load`, `loadfile`, `dofile`, `debug` or `luanet`. A script that runs too long is stopped, the error is shown in the log, and the client keeps working. An error in a handler is shown in the log and does not affect later replies.
+6. Run through the core against the real server, the default layout shows the tutorial ship in Ship, and the derelict at 20 km in Contacts after SCAN.
+7. Server tests still pass.
+
+**Excluded.** Layouts stored on the server, several consoles per session, channel subscription, pushed messages, layout editing in the client, themes, saved settings, installers and TLS.
+
+**Stop condition.** All tests pass, the GUI starts and runs the MVP sequence, and the docs and handoff are updated. Then the project lead runs the acceptance test through the GUI.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T22 | 5 | Look up each removed global from a layout | All are nil |
+| T23 | 5 | Layout with `while true do end` at load, and a handler that loops | Load fails with a time-budget error; the looping handler is stopped and reported; the next reply is still handled |
+| T24 | 4 | Layout declares 2 windows and 2 buttons | The model holds them in order, with kind, title, label and command |
+| T25 | 4 | A reply routed to the handler for its `cmd` | The handler's `set_text` and `set_items` change the windows |
+| T26 | 5 | A handler raises an error | The log shows the error; the next reply is handled normally |
+| T27 | 3 | REGISTER and LOGON sent | The log shows the name and `********`, never the password; other commands are logged unchanged; replies are logged byte for byte |
+| T28 | 4 | Pressing a macro button | Its exact command is sent |
+| T29 | 6 | Core with the default layout against the real server: REGISTER, LOGON, WHERE, LIST, SCAN | Ship shows "Tutorial Vessel"; Channel 1 lists 7 objects; Contacts shows 1 contact at 20 km |
+
 ## INC-002 · Passive SCAN
 
 **Status:** ACCEPTED by the project lead on 2026-12-09, on a passing user acceptance test (below). Authorized by the project lead on 2026-12-09.

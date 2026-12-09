@@ -22,11 +22,13 @@ public sealed class GameServer : WebApplicationFactory<Program>
         builder.UseSetting("ConnectionStrings:GalMud", _connectionString);
 
     /// <summary>Opens a new WebSocket session to the server's game endpoint.</summary>
-    public async Task<GameClient> ConnectAsync()
+    public async Task<GameClient> ConnectAsync() => new GameClient(await ConnectSocketAsync());
+
+    /// <summary>Opens a bare WebSocket to the game endpoint, for driving the client core.</summary>
+    public async Task<WebSocket> ConnectSocketAsync()
     {
         var client = Server.CreateWebSocketClient();
-        var socket = await client.ConnectAsync(new Uri(Server.BaseAddress, "ws"), CancellationToken.None);
-        return new GameClient(socket);
+        return await client.ConnectAsync(new Uri(Server.BaseAddress, "ws"), CancellationToken.None);
     }
 }
 
