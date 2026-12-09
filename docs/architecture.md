@@ -51,6 +51,24 @@ Decided: a home system is simulated only while in use and is idle otherwise. It 
   - **Scan results:** passive or active, with uncertainty.
   - **Channel 0, Collision Detection:** server-internal. It feeds only the Collision Avoidance System and is never sent to any client.
 
+## Consoles, screens and delegation (decided in intent, design proposed)
+
+The decided behaviour is in product.md under LCI, delegation and doctrine. Proposed (JUDGMENT):
+
+- **Session model.** An account is the principal and each device is authenticated separately. A connection is a console attached to a player session. A command's reply goes only to the console that sent it. Events go to every console subscribed to the channel they occur on.
+- **Protocol changes.** The server must be able to push messages that no command asked for, and each command needs an ID so its reply can be matched to it. INC-001 is strictly one command, one reply.
+- **Enforcement points (decided).** Authorisation is checked in exactly two places on the server: the **command interpreter**, which checks every command, whether from a console or a doctrine script, against the issuer's grants on the target ship; and the **channel feeds**, which check every subscription and delivery against the console's screen. Clients and layout scripts are never trusted.
+- **Layouts are stored on the server (decided).** A screen therefore bundles its layout, its channels and its permitted functions, and is granted as a unit. Layouts can be shared and collected into themes. Layout scripts run in the client and only present data, so they never pass an enforcement point.
+- **Screen as the unit of grant.** A screen is a server-side object that holds a set of channels and permitted functions. A grant is (screen, principal, expiry), and the owner can revoke it. The server checks every command against the issuer's grants on the **target ship**, never against the connection alone. A delegate acts on several ships, so commands must name or imply a target ship.
+- **Channel 0 can never be granted** or subscribed.
+- **Audit.** Every order records the principal and the screen that issued it, which disputes, fleets and mutiny will need.
+- **Shared indexes.** Object indexes from LIST should be shared by every console in a session, so a number called out on one screen means the same object on another. Today INC-001 keeps them per connection.
+- **Doctrine scripts (decided in intent).** A doctrine script is a sequence of ordinary game commands with Bash-like control flow (IF/THEN/ELSE, CASE/SWITCH). Proposed (JUDGMENT): GalMud has its own small interpreter for this language instead of embedding a general-purpose engine. The language can only issue game commands, so there is no file, OS or network access to remove. Each command a script issues passes through the command interpreter's normal authorisation check. Two risks remain:
+  - **Runaway scripts.** Bound steps per tick, total run time and command rate, so that a loop or a flood cannot starve a command node.
+  - **Information leaks.** A condition must only read what the script's issuer could see through its grants and screens. **ASSERT (decided in intent)** handles this. Every value a script reads is declared up front with its channel, field and type. The interpreter checks the declarations against the issuer's channel access when the script starts. At run time, each value is fed only by the channel-feed enforcement point. Spoofed or hacked channel data flows into scripts like any other channel data, which is intended.
+
+  The interpreter still needs a security review before any player script executes.
+
 ## Sensing (decided in intent, design not started)
 
 - Objects carry 3D geometry. Full meshes are the target, and simpler stand-ins may come first. The server computes LIDAR returns and camera images against that geometry, from the drone's actual position.

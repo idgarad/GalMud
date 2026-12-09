@@ -76,12 +76,45 @@ The setting is the **Leviathan** universe. The lore explains the mechanics. Wher
 - The server accepts **human-readable text commands** and returns **data only, as JSON**. The server never adds flavour or voice; each client presents the data according to its own theme.
 - On logon, the player connects to **the last ship they connected to**, unless they choose a different ship at logon.
 
+### Loosely Coupled Interface (LCI): consoles and screens
+
+- A player may have **several connections to their session at once**, from different devices: for example, navigation on a tablet, engineering on one monitor and tactical on a phone. Each connection is a **console**; together they act like the stations on a bridge.
+- The **reference client** is the desktop client. It also serves as the user acceptance test interface. Other clients, from any author, are expected, so the JSON protocol is the contract.
+- The reference client's look is customised with **Lua**: layouts, display windows, lists and macro buttons, plus handlers that interpret the JSON replies.
+- **Consoles subscribe to channels.** A screen's layout states which feeds it uses. For example, an engineering screen might subscribe only to a private ship channel and ignore Channel 1. Every console subscribed to a channel receives the same payloads; finer filtering is done by the client's Lua layouts and configuration.
+- **The mapping of screens to bridge roles is up to the player.** A screen is implied to be a bridge station, and officers can move between stations.
+
+### Screens are granted, not ships (delegation)
+
+- The model follows mainframe practice: **what is granted is a screen.** A screen carries its channels and the functions it may use. If a player sets up a screen with channel 22 and delegates that screen to someone, that person receives channel 22.
+- **Full authentication.** A player authorises each device for their account. A player may also invite **another player** and grant them limited access to a specific screen or set of functions on their ship. For example, someone else takes engineering while the owner handles tactical.
+- **A player commands one ship, but can be a delegate on many.**
+- **Fleets use delegation.** On joining a fleet, a member grants the fleet commander its FTL jump function, so the commander can synchronise jumps. From a security standpoint the fleet commander is a delegate of every ship in the fleet for FTL commands.
+- **Re-delegation needs opt-in.** If a fleet commander stands down and someone else takes the role, every fleet member must actively accept the change or drop from the fleet.
+- **A fleet has its own channel.** In the lore it is a mesh network: an order travels from the fleet commander in the Throne Worlds to the commander's ship, then is broadcast among the fleet's ships.
+- **The XO and fleets.** When the captain is offline, the XO carries out the fleet commander's orders and may also refuse them. There are no absentee fleet members: **after 10 minutes the XO leaves the fleet.**
+
+### Doctrine and automation
+
+- **Automation is fully allowed.** Piloting and combat are by doctrine, so players are free to script manoeuvres such as "Evasion Pattern Epsilon".
+- **Scripts are stored on the server**, because the XO is expected to run them while the player is offline. Scripts may therefore execute on the server.
+- **There are two scripting systems.** Doctrine scripts run on the server and issue commands. Layout scripts define how a client presents data.
+- **A doctrine script is just the player's ordinary commands with control flow added.** It is a simple Bash-like language: the normal commands (for example `LOCK TARGET 6`, `FIRE WEAPON 3`) plus constructs such as IF, THEN, ELSE, CASE and SWITCH. It is not a general-purpose programming language.
+- **Doctrine scripts declare their data sources with ASSERT.** Before a script can test a value, it must declare where the value comes from and its type, the way a typed language declares `int hull`. Illustrative syntax, not final: `ASSERT HULL AS FROM CHANNEL 5 FETCH Hull AS INT`. A script then uses `IF HULL < 50 ...`.
+- **When an ASSERT fails (decided 2026-12-09).** If a declared source is unavailable when the script starts, the script refuses to run and the error names the failed assert. If a source is lost mid-run (jammed, revoked, out of range), its value becomes UNKNOWN, any test on it takes the ELSE branch, and the script may declare a handler for the lost source. A script never silently reuses a stale value.
+- **Layouts are also stored on the server.** Players can then share layouts and maintain themes and collections of them.
+- **Authorisation is enforced on the server**, at the command interpreter (which commands an issuer may give to which ship) and at the channel feeds (which channels a console may receive). Clients enforce nothing.
+
 ### What a ship knows: channels
 
 - **Channel 0, Collision Detection.** A secure, private broadcast from every ship. Only the Collision Avoidance System can read it; no crew can, not even the ship's own. (Matches CX-017.)
 - **Channel 1, Stellar Cartography.** An open broadcast. Imperial infrastructure (stars, planets, moons, stations, gates) is static, persistent and always known. Ship transponders also broadcast here unless the ship switches its transponder off.
 - **A ship's own position is always known exactly.** Every star has an orbiting command node and every planet has telemetry providers, so in any system a ship can get an accurate fix on itself.
 - **Anything not on Channel 1 must come from a passive or active scan.**
+
+### MVP definition (decided 2026-12-09)
+
+- **The MVP is successful when a user can be created, connect to their ship, and scan and find the derelict ship nearby.** The MVP uses home systems only; territories and campaigns come later.
 
 ### First MVP feature: "Where am I?"
 
@@ -127,6 +160,7 @@ The setting is the **Leviathan** universe. The lore explains the mechanics. Wher
   - A passive scan might show that a ship is present 12 km away, but not what kind it is.
   - An active scan might give the type of ship, its ID, the hull's condition and more.
   - What you know grows with the quality of your sensing.
+- **Sensor ranges (working assumption, 2026-12-09).** A passive scan reaches **100 km at best**, as the combined result of several sensors. A directional scan reaches up to **1,000 km** in a focused cone.
 
 ### Database
 
@@ -156,4 +190,4 @@ From the lore. These shape the design but need game rules:
 - What drives an officer's judgment, morale and loyalty, and what triggers mutiny.
 - How the Emperor's Mercy is defined: an area around the central star, and what makes it neutral.
 - The size of command nodes for slowdown (per system or per sector) and how the client shows link latency.
-- MVP scope. Decided so far: **MVP development uses home systems only.** Territories and campaigns come later. Feature list to follow.
+- Doctrine scripts: whether values carry their age; whether scripts have loops and waits; and their limits on run time and command rate.
