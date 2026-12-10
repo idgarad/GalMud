@@ -110,6 +110,34 @@ Intent and premise: [product.md](product.md).
 
 **Owner.** Idgarad Lyracant (project lead). **Status.** Decided under the INC-006 authorization, 2026-12-09.
 
+## ADR 006 · Channels: owned, typed, time-limited streams of JSON entries (proposed)
+
+**Context.** The project lead's model (2026-12-10; product.md, LCI): information starts as properties and methods of things, the ship and later every fitted device, like class instances. It is directed into channels; views subscribe to channels and compose their panels from them. Players will build their own views on the same API. ADR 005's feeds (`nav`, `grid`, `ch1`) were built before this model: three hand-written push builders with fixed rates, each with its own message shape. The grid feed even puts per-connection LIST indexes into what should be one payload for every subscriber.
+
+**Decision (proposed).**
+- **A channel is a stream of JSON entries.** Every channel has:
+  - **A name, and stock aliases:** `ch1` and Channel 1; later `MOUNT_01` and `m01_50mmHRG`.
+  - **An owner:** the server, a ship, a device, a fleet or a player. The owner decides who it is shared with, through view grants.
+  - **A source:** a method called at a rate (the nav channel is COURSE five times a second), or events as they happen (a hit, a miss, an order taking effect).
+  - **A time to live for its entries.** An entry is kept in memory, for late subscribers and the "while you were gone" backlog, only until its TTL runs out. Once a missile has exploded, its entries expire and nothing keeps its history in memory.
+- **The archive is separate from memory.** Channel entries are logged to an archive as they are published, so events can be reconstructed later. TTL governs memory only, never the archive.
+- **Stock server-side channels.** Some channels are server-only and never subscribed or granted. They hold the truth the simulation works from, for example every ship's position in a system. Channel 0, which feeds collision avoidance, is the first. Player-visible channels are derived from them through sensing, so a ship only ever learns what it could know.
+- **Every entry has the same envelope:** `channel`, `owner`, `seq` (per channel), `utc`, `ttlS`, `type` (the kind of entry, which names its definition), `source` (the object it is about or from), then `data`. Every subscriber gets exactly the same entry. Per-connection presentation such as LIST indexes belongs to the client, never to the channel.
+- **Entries are read tolerantly.** A reader takes the fields it knows and ignores the rest, and a missing field reads as not available. Entry types are published specifications with versions, and an entry can be inspected for its definition: units, static or variable, baseline, display helpers.
+- **Finding channels.** `CHANNELS` lists the channels a console may see: name, aliases, owner, type, rate and TTL. Subscribing names a channel or an alias.
+- **Enforcement stays where ADR 005 and the information model put it.** The channel-feed enforcement point checks every subscription and delivery against the console's view.
+
+**Alternatives.**
+- **Keep bespoke feeds and add more.** Rejected: every new device would need server code to present it, and players could not find out what exists.
+- **Keep history only in the archive.** Rejected: late subscribers and backlogs would need archive reads on the hot path.
+
+**Consequences.**
+- ADR 005's `feed` messages and `SUBSCRIBE <feed>` become channel entries and `SUBSCRIBE <channel>`.
+- The client's `on_feed` becomes per-channel handling, and a panel can name several source channels, merged in time order.
+- The archive needs a storage and volume decision. A 20 Hz simulation across many ships cannot log every tick of every channel, so the archive needs a sampling rule for each channel type.
+
+**Owner.** Idgarad Lyracant (project lead). **Status.** Proposed by the agent, 2026-12-10, from the lead's direction; awaiting the lead's decision.
+
 ## Home systems (decided in intent, design proposed)
 
 The decided behaviour is in product.md. Proposed (JUDGMENT): model the home system as a campaign of kind `home`, one per account, holding systems created from a fixed template instead of an imported territory. Season campaigns and the home campaign then share the same simulation, commands and test sites. Every gameplay feature must have a fixture in the home template, which makes the template the shared test environment.
