@@ -200,6 +200,7 @@ public sealed class SimulationHost : BackgroundService, ILiveShips
         s.Dirty = false;
         // Charges are saved as time left, since simulated time restarts when the system is next loaded.
         var left = s.ExReadyAt.Select(t => Math.Max(0, t - sys.Time)).ToArray();
-        return new ShipSnapshot(s.Id, s.PositionKm, s.VelocityKmS, s.Facing, s.Alert, s.HullStress, s.Order?.ToJson(), left);
+        return new ShipSnapshot(s.Id, s.PositionKm, s.VelocityKmS, s.Facing, s.Alert, s.HullStress, s.Order?.ToJson(), left,
+            OrderRecord.ToJson(s.History, sys.Time, DateTimeOffset.UtcNow));
     }
 }

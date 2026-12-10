@@ -9,7 +9,9 @@ Without a word, reports the alert status. With one, sets it at once.
   YELLOW  Orders take effect at once.
   RED     Orders take effect at once.
 
-The ship raises green to yellow by itself when it starts a flip and burn.
+The ship raises green to yellow by itself when it starts a flip and burn,
+and lowers it again when the flip and burn ends. If you set the alert
+yourself in the meantime, your setting stays.
 ALERT works even while the ship is in H-Space.
 
 Example:

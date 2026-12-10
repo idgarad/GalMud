@@ -412,7 +412,7 @@ public static class NavEngine
         if (braking && !ship.FlipAndBurn)
         {
             ship.FlipAndBurn = true;
-            if (ship.Alert == Alert.Green) ship.Alert = Alert.Yellow;
+            RaiseAlert(ship, Alert.Yellow);
             ship.Dirty = true;
         }
         else if (!braking && ship.FlipAndBurn)
@@ -528,7 +528,27 @@ public static class NavEngine
     private static void EndFlip(ShipState ship)
     {
         ship.FlipAndBurn = false;
+        EndAutoAlert(ship);
         ship.Dirty = true;
+    }
+
+    /// <summary>Raises the alert for an operation the ship started itself, remembering the level it was at (INC-022).</summary>
+    private static void RaiseAlert(ShipState ship, Alert level)
+    {
+        if (ship.Alert >= level) return;
+        ship.AlertBeforeAuto ??= ship.Alert;
+        ship.Alert = level;
+    }
+
+    /// <summary>
+    /// The operation that raised the alert has ended: back to the level before it (INC-022). If the pilot set the
+    /// alert meanwhile, <see cref="ShipState.AlertBeforeAuto"/> was cleared and the pilot's choice stands.
+    /// </summary>
+    private static void EndAutoAlert(ShipState ship)
+    {
+        if (ship.AlertBeforeAuto is not { } before) return;
+        ship.Alert = before;
+        ship.AlertBeforeAuto = null;
     }
 
     // Ships with no order and no owner (derelicts) are unpowered: they drift and do not dodge.

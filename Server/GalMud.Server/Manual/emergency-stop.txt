@@ -6,7 +6,8 @@ SEE ALSO: ALL STOP, ALERT
 Takes effect at once, at any alert, with no ENGAGE: an emergency cannot wait.
 If the thrusters alone are not enough, the ship flips end over end and burns
 its main drive against its motion. Starting a flip raises the alert to yellow
-(red stays red).
+(red stays red), and it returns to green when the flip ends, unless you set
+the alert yourself in the meantime.
 
 Flip and burn is reserved for emergencies: only this command and collision
 avoidance use it. Every other order brakes on the thrusters.

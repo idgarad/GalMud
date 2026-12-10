@@ -92,6 +92,7 @@ public sealed class OrderPipeline
         {
             if (!Granted(accountId, ship)) return NotPermitted;
             ship.Alert = alert;
+            ship.AlertBeforeAuto = null; // the pilot's choice outlasts any automatic alert (INC-022)
             ship.Dirty = true;
             return new OrderOutcome("engaged", null, Array.Empty<string>());
         }, NotActive);

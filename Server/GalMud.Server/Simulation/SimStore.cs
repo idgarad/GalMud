@@ -5,7 +5,7 @@ namespace GalMud.Server.Simulation;
 
 /// <summary>What is saved of a ship (ADR 004). Taken under the simulation lock; written outside it.</summary>
 public sealed record ShipSnapshot(long Id, Vec3 PositionKm, Vec3 VelocityKmS, Vec3 Facing, Alert Alert,
-    double HullStress, string? OrderJson, double[] ExCooldownLeftS);
+    double HullStress, string? OrderJson, double[] ExCooldownLeftS, string HistoryJson = "[]");
 
 /// <summary>Loads systems into the simulation and saves ship state back to PostgreSQL.</summary>
 public sealed class SimStore
@@ -33,7 +33,7 @@ public sealed class SimStore
             SELECT s.id, s.account_id, s.x_km, s.y_km, s.z_km, s.vx_km_s, s.vy_km_s, s.vz_km_s,
                    s.facing_x, s.facing_y, s.facing_z, s.alert, s.hull_stress, s.nav_order::text,
                    h.id, h.name, h.top_speed_m_s, h.acceleration_m_s2, h.thruster_m_s2, h.turn_rate_deg_s, h.collision_radius_km, h.lidar_complexity,
-                   h.spinup_s, h.ex_charges, h.ex_cooldown_s, s.ex_cooldown_left_s
+                   h.spinup_s, h.ex_charges, h.ex_cooldown_s, s.ex_cooldown_left_s, s.order_history::text
             FROM ships s JOIN hulls h ON h.id = s.hull
             WHERE s.system_id = $1
             """, conn))
@@ -57,6 +57,11 @@ public sealed class SimStore
                 // Simulated time starts at 0 on load, so the time left on each charge is when it is ready.
                 var left = r.GetFieldValue<double[]>(25);
                 for (var i = 0; i < ship.ExReadyAt.Length && i < left.Length; i++) ship.ExReadyAt[i] = Math.Max(0, left[i]);
+                // The order history (INC-022). The newest entry is the active order if it matches the saved order,
+                // and then shares its object, which is how the nav report marks the active one.
+                ship.History.AddRange(OrderRecord.FromJson(r.GetString(26), DateTimeOffset.UtcNow));
+                if (ship.Order is { } active && ship.History.Count > 0 && ship.History[^1].Order.ToJson() == active.ToJson())
+                    ship.History[^1] = ship.History[^1] with { Order = active };
                 sys.Ships.Add(ship.Id, ship);
             }
         }
@@ -76,14 +81,14 @@ public sealed class SimStore
                 """
                 UPDATE ships SET x_km = $2, y_km = $3, z_km = $4, vx_km_s = $5, vy_km_s = $6, vz_km_s = $7,
                     facing_x = $8, facing_y = $9, facing_z = $10, alert = $11, hull_stress = $12, nav_order = $13::jsonb,
-                    ex_cooldown_left_s = $14
+                    ex_cooldown_left_s = $14, order_history = $15::jsonb
                 WHERE id = $1
                 """);
             foreach (var v in new object[]
                      {
                          s.Id, s.PositionKm.X, s.PositionKm.Y, s.PositionKm.Z, s.VelocityKmS.X, s.VelocityKmS.Y, s.VelocityKmS.Z,
                          s.Facing.X, s.Facing.Y, s.Facing.Z, AlertName(s.Alert), s.HullStress, (object?)s.OrderJson ?? DBNull.Value,
-                         s.ExCooldownLeftS,
+                         s.ExCooldownLeftS, s.HistoryJson,
                      })
                 c.Parameters.Add(new NpgsqlParameter { Value = v });
             batch.BatchCommands.Add(c);

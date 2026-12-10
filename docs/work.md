@@ -16,9 +16,39 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - **First slice, for testing** (lead, 2026-12-09): right-clicking an object in a list (e.g. the derelict) offers ORBIT, APPROACH, KEEP RANGE, GOTO, WARPTO and so on, with nested choices such as WARPTO → 0m. The menus are defined in the client's Lua layout and send ordinary commands.
   - **Notes for that slice:** a menu command should use the object's stable `id` (e.g. `beacon:1`), not its LIST index, because indexes change as the ship moves. `0m` is refused today, since distances must be positive. Allowing zero would mean stopping right at the safe radius (EVE's "warp to 0"); that needs the lead's decision.
 - **Stellar Cartography, territory scale** (lead, 2026-12-10; from INC-015). Regions, sectors, systems and gate links, as in GalaxyGen11's atlas. It needs territory data (the ADR 001 import) or several systems to show.
+- **The crew's summary of events while logged off** (lead, 2026-12-10). When a player returns, the crew tells them what happened while they were away. It builds on the saved order history (INC-022) and needs events recorded while the player is offline.
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
-- **INC-022 (next, chosen by the lead 2026-12-10): the 3D local grid.** Navigation's local grid defaults to 3D (drag to rotate, wheel to zoom, a 2D toggle), with the current leg drawn: a line from the ship to its destination or target, the target highlighted. That needs the order's target as a channel id, without revealing an unidentified contact's ship id.
+- **INC-023 (next, chosen by the lead 2026-12-10): the 3D local grid.** Navigation's local grid defaults to 3D (drag to rotate, wheel to zoom, a 2D toggle), with the current leg drawn: a line from the ship to its destination or target, the target highlighted. That needs the order's target as a channel id, without revealing an unidentified contact's ship id.
 - **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
+
+## INC-022 · Automated alerts end with their operation; order history outlasts a freeze
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, deciding an open piloting question: "Yellow alert can stop once the flip and burn is completed. In general an automated alert status ends when that operation or circumstance ends." Then, while this was in progress: "command history should persist a freeze and that history should live server side anyway, that way someone reconnecting can see where they left off."
+
+**Acceptance criteria**
+1. When the ship raises its own alert for an operation (today only a flip and burn, green to yellow), the alert returns to its earlier level when the operation ends.
+2. If the pilot sets the alert while that operation runs, their setting stands when it ends.
+3. An alert that was already at or above the automated level is not the ship's to lower.
+4. The order history (INC-021) is saved with the ship and comes back when the system thaws. "How long ago" counts the real time, the frozen time included, and the active order is still marked.
+
+**Result (2026-12-10)**
+- **Alerts:** `ShipState.AlertBeforeAuto` remembers the level the ship raised the alert from. `NavEngine.RaiseAlert` sets it, and `EndAutoAlert`, called by `EndFlip`, restores it. The pilot's ALERT (`OrderPipeline.SetAlert`) clears it, so the pilot's choice stands. Like `FlipAndBurn`, it is not saved: a ship frozen mid-flip stays at yellow after thawing. MAN alert, MAN emergency-stop, the Server README and product.md say so.
+- **History:** schema 7 adds `ships.order_history` (jsonb). `OrderRecord.ToJson` and `FromJson` turn simulated times into real UTC times and back, since simulated time restarts at load. After loading, the newest entry shares the ship's order object when the two match, so it is still marked active.
+- **Tests:**
+  - T101 (engine): an emergency stop at green goes to yellow and back to green at rest. At yellow or red the alert stays.
+  - T101 (server, live simulation): the same flip with no ALERT ends at green. With ALERT RED, YELLOW or GREEN sent during the flip, that alert stands.
+  - T102: the JSON round trip with real times (an hour frozen is counted). The server freezes the system after HOLD, and on reconnecting COURSE lists hold (active) and orbit, with the frozen second counted.
+- **Mutation checks** (files restored): not calling `EndAutoAlert` made 2 T101 tests fail; not clearing the marker on ALERT made the RED and YELLOW cases fail; not loading the history made T102's freeze test fail.
+- **Final run:** `.\regression.ps1` gave **PASS**: server 138 of 138, client 36 of 36 (`Reports/regression/20261210T115655/report.md`). The first INC-022 engine run failed because the test allowed only 60 s for a flip that takes about 78 s; the test was fixed, not the engine.
+
+**Test cases**
+
+| ID | Case | Expected |
+|---|---|---|
+| T101 | Emergency stop at green, yellow or red; on the server, ALERT sent or not during the flip | Green returns to green when the flip ends; yellow and red stay; a pilot's ALERT stands |
+| T102 | History saved and read back an hour later; a freeze and reconnect on the server | Same orders, with times shifted by the frozen hour; COURSE after the reconnect shows them, the active one marked |
+
+**Stop condition.** The tests and the full suite pass and the records are updated.
 
 ## INC-021 · Views show the task at hand; lists stop flickering
 
@@ -31,10 +61,10 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 4. **Lists don't flicker.** A push updates rows in place, adding or removing them only at the end, so the row under the pointer stays put and a right-click lands.
 5. **The default layout uses them.** A task banner on Command, Navigation, Stellar Cartography and Operations shows the current order in plain words with its phase and speed (bold), any order awaiting ENGAGE and collision avoidance (alert), and the two orders before (dim). Operations subscribes to the nav feed and lists the orders, the active one in bold.
 
-**Excluded.** The 3D local grid and the current leg on the plot (INC-022, next). Multi-leg routes. Showing the target's range in the banner: the order names its target only as the pilot typed it, and giving it a channel id must not reveal an unidentified contact's ship id. That is for INC-022.
+**Excluded.** The 3D local grid and the current leg on the plot (INC-023, next; first numbered INC-022). Multi-leg routes. Showing the target's range in the banner: the order names its target only as the pilot typed it, and giving it a channel id must not reveal an unidentified contact's ship id. That is for INC-023.
 
 **Result (2026-12-10)**
-- **Server:** `ShipState.History` holds up to 10 `OrderRecord`s, written by `NavEngine.Engage`, the only place a ship's order changes. `CourseFields` publishes them as `orders`, so they appear in both COURSE and the nav feed. The history is in memory only: a system that freezes and thaws starts empty. The verb is the command that gave the order, so an order confirmed by ENGAGE is recorded as, for example, `orbit`. The Server README and MAN course document the field.
+- **Server:** `ShipState.History` holds up to 10 `OrderRecord`s, written by `NavEngine.Engage`, the only place a ship's order changes. `CourseFields` publishes them as `orders`, so they appear in both COURSE and the nav feed. As built, the history was in memory only, so a system that froze and thawed started empty. INC-022 saves it with the ship, at the lead's direction. The verb is the command that gave the order, so an order confirmed by ENGAGE is recorded as, for example, `orbit`. The Server README and MAN course document the field.
 - **Client API:**
   - `WindowKind.Banner`, and `ListItem.Style`, which LayoutHost validates.
   - `RowModel` and `LiveRows.Update` in Client.Core: each row keeps its object while its line changes.
@@ -720,7 +750,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - Plot zoom (mouse wheel) was not exercised by any test or by the real-host run. NOT VERIFIED.
 - **Open questions for the lead.** Current behaviour is kept until decided.
   - Should a planned GOTO flip and burn by choice, to arrive sooner? (Answered: no. See INC-007.)
-  - Should yellow alert drop back to green on its own after a flip and burn?
+  - Should yellow alert drop back to green on its own after a flip and burn? (Decided by the lead, 2026-12-10: yes, when the flip and burn is completed. See INC-022.)
 
 **Outcome.** The desktop client is organised into views, one tab per bridge station. The server pushes live data, so the Navigation view shows the ship moving and distances changing in real time without polling.
 

@@ -36,8 +36,8 @@ public sealed class ShipState
 
     public PendingAction? Pending { get; set; }
     /// <summary>
-    /// The orders that took effect, oldest first, at most <see cref="OrderRecord.Kept"/> (INC-021). Held in memory
-    /// only: a system that freezes and thaws starts with an empty history.
+    /// The orders that took effect, oldest first, at most <see cref="OrderRecord.Kept"/> (INC-021). Saved with the
+    /// ship (INC-022), so it outlasts a freeze.
     /// </summary>
     public List<OrderRecord> History { get; } = new();
     /// <summary>Simulated time at which <see cref="Pending"/> lapses.</summary>
@@ -50,9 +50,15 @@ public sealed class ShipState
 
     /// <summary>
     /// Braking harder than the positional thrusters can: the ship turns to burn its main drive against its motion.
-    /// Starting one raises the alert to yellow.
+    /// Starting one raises the alert to yellow; ending it lowers it again (INC-022).
     /// </summary>
     public bool FlipAndBurn { get; set; }
+    /// <summary>
+    /// The alert before the ship raised it itself, or null if it did not (INC-022). An automatic alert ends when
+    /// its operation ends, returning to this level, unless the pilot has set the alert since (project lead,
+    /// 2026-12-10). In memory only, like <see cref="FlipAndBurn"/>.
+    /// </summary>
+    public Alert? AlertBeforeAuto { get; set; }
 
     /// <summary>
     /// Simulated time at which each cool-EX charge is ready again; at or before <see cref="SystemState.Time"/>
@@ -108,4 +114,33 @@ public sealed record OrderRecord(string Verb, NavOrder Order, double AtS)
 {
     /// <summary>How many orders a ship's history keeps.</summary>
     public const int Kept = 10;
+
+    /// <summary>
+    /// The history as saved (INC-022): simulated times become real UTC times, since simulated time restarts when
+    /// the system is next loaded. <paramref name="simNow"/> is the system's time at <paramref name="utcNow"/>.
+    /// </summary>
+    public static string ToJson(IEnumerable<OrderRecord> history, double simNow, DateTimeOffset utcNow) =>
+        new System.Text.Json.Nodes.JsonArray(history.Select(r => (System.Text.Json.Nodes.JsonNode)new System.Text.Json.Nodes.JsonObject
+        {
+            ["verb"] = r.Verb,
+            ["order"] = System.Text.Json.Nodes.JsonNode.Parse(r.Order.ToJson()),
+            ["atUtc"] = utcNow.AddSeconds(r.AtS - simNow).ToString("O", System.Globalization.CultureInfo.InvariantCulture),
+        }).ToArray()).ToJsonString();
+
+    /// <summary>
+    /// Reads a saved history into a system loaded at <paramref name="utcNow"/> (simulated time 0): earlier orders get
+    /// negative times, so "how long ago" counts the time the system was frozen. Unreadable entries are skipped.
+    /// </summary>
+    public static List<OrderRecord> FromJson(string? json, DateTimeOffset utcNow)
+    {
+        var list = new List<OrderRecord>();
+        if (string.IsNullOrEmpty(json)) return list;
+        foreach (var e in System.Text.Json.JsonDocument.Parse(json).RootElement.EnumerateArray())
+        {
+            if (NavOrder.FromJson(e.GetProperty("order").GetRawText()) is not { } order) continue;
+            var at = DateTimeOffset.Parse(e.GetProperty("atUtc").GetString()!, System.Globalization.CultureInfo.InvariantCulture);
+            list.Add(new OrderRecord(e.GetProperty("verb").GetString()!, order, (at - utcNow).TotalSeconds));
+        }
+        return list.TakeLast(Kept).ToList();
+    }
 }

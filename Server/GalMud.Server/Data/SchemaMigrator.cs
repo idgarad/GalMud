@@ -20,6 +20,7 @@ public static class SchemaMigrator
         (4, "GalMud.Server.Data.Schema004.sql"),
         (5, "GalMud.Server.Data.Schema005.sql"),
         (6, "GalMud.Server.Data.Schema006.sql"),
+        (7, "GalMud.Server.Data.Schema007.sql"),
     };
 
     /// <summary>Brings the database up to the latest schema version.</summary>

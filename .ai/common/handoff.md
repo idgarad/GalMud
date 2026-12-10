@@ -1,6 +1,6 @@
 # Handoff
 
-Updated: 2026-12-10 (claude, INC-006 to INC-021 accepted)
+Updated: 2026-12-10 (claude, after INC-022)
 
 ## State
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
@@ -27,9 +27,9 @@ Updated: 2026-12-10 (claude, INC-006 to INC-021 accepted)
 - INC-018 (regression suite: guard T95 over MAN pages and `[Covers]` marks; one test per page, T96, in `Inc018CommandTests`; live checks in `tests/live/`, starting with `warp-tour.ps1`) is ACCEPTED (2026-12-10, "accept all", at e8aba5d). **When adding a command or a documented error, add a covering test or T95 fails.** `invalid_destination` on ORBIT, APPROACH and KEEP RANGE can't occur today; the lead decided to keep it on those pages (exempted in `Inc018GuardTests.Unreachable`).
 - INC-019 (aligning for a jump never builds speed toward a body it could not stop short of; with one close ahead the ship jumps from a standstill and the transit takes longer; `NavEngine.ClearAlongLine`, T97) is ACCEPTED (2026-12-10, "accept all", at e8aba5d). It resolves INC-018's collision-avoidance observation.
 - INC-020 (`regression.ps1`: both suites plus, with `-Live`, the live checks on a Test server; report at `Reports/regression/<timestamp>/report.md`) is ACCEPTED (2026-12-10, "accept all", at e8aba5d). Use it as the regression check after each increment.
-- INC-021 (the `orders` history on the nav channel and COURSE; the `banner` panel kind; line styles `bold`/`dim`/`alert`; list rows updated in place, which fixes the Grid objects flicker; task banners on four views and an order log in Operations) is ACCEPTED (2026-12-10, "accept all", at e8aba5d). The desktop banner and right-click during pushes have not been tried by hand. **The lead's direction: views are an API.** Add general panel kinds, styling and channel data, and let Lua compose them; don't build bespoke panels (product.md, Views). Next: INC-022, the 3D local grid with the current leg (top of docs/work.md, Candidates: views).
+- INC-021 (the `orders` history on the nav channel and COURSE; the `banner` panel kind; line styles `bold`/`dim`/`alert`; list rows updated in place, which fixes the Grid objects flicker; task banners on four views and an order log in Operations) is ACCEPTED (2026-12-10, "accept all", at e8aba5d). The desktop banner and right-click during pushes have not been tried by hand. **The lead's direction: views are an API.** Add general panel kinds, styling and channel data, and let Lua compose them; don't build bespoke panels (product.md, Views). Next: INC-023, the 3D local grid with the current leg (top of docs/work.md, Candidates: views).
 - The lead's lore for FTL now lives in GalaxyGen11 docs (calibration.md, exotic-matter.md, coupling-system.md), which supersede the older CX-013 numbers.
-- Open piloting question, with today's behaviour kept until decided: should yellow alert drop back to green after a flip and burn (today it stays)? Candidate: an Emergency stop button in the default layout.
+- INC-022 (an automated alert ends with its operation: yellow from a flip and burn drops back when the flip ends, unless the pilot set the alert meanwhile; the order history is saved with the ship, schema 7, so it outlasts a freeze) is VERIFIED and awaits acceptance. The 3D local grid is now INC-023. Candidates: an Emergency stop button in the default layout; the crew's summary of events while logged off.
 - Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), views and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.
 
 ## Archive
