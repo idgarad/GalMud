@@ -35,7 +35,7 @@ function Receive-One {
     } while (-not $r.EndOfMessage)
     [Text.Encoding]::UTF8.GetString($ms.ToArray()) | ConvertFrom-Json
 }
-$script:feeds = @()
+$script:feeds = @()   # pushed channel entries that arrived while waiting for a reply
 function Send-Cmd([string]$c) {
     $b = [Text.Encoding]::UTF8.GetBytes($c)
     $ws.SendAsync([ArraySegment[byte]]::new($b), 'Text', $true, [Threading.CancellationToken]::None).Wait()
@@ -48,7 +48,8 @@ Log "Logged on as $User, ship $($r.ship.id)"
 $null = Send-Cmd 'ALERT RED'
 $null = Send-Cmd 'SUBSCRIBE CH1'
 $ch1 = $null
-while (-not $ch1) { $m = Receive-One; if ($m.feed -eq 'ch1') { $ch1 = $m } }
+foreach ($m in $script:feeds) { if ($m.channel -eq 'ch1') { $ch1 = $m.data } }   # channel entries (ADR 006)
+while (-not $ch1) { $m = Receive-One; if ($m.channel -eq 'ch1') { $ch1 = $m.data } }
 $null = Send-Cmd 'UNSUBSCRIBE CH1'
 $bodies = @{}
 foreach ($o in $ch1.objects) { if ($o.radiusKm) { $bodies[$o.name] = $o } }

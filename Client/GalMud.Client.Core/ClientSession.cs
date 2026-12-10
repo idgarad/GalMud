@@ -94,8 +94,8 @@ public sealed class ClientSession : IAsyncDisposable
         {
             if (await SendAndDispatchAsync(command, ct) is { } reply && IsSuccessfulLogon(reply))
             {
-                foreach (var feed in Layout.Feeds)
-                    if (await SendAndDispatchAsync("SUBSCRIBE " + feed.ToUpperInvariant(), ct) is null) break;
+                foreach (var channel in Layout.Channels)
+                    if (await SendAndDispatchAsync("SUBSCRIBE " + channel.ToUpperInvariant(), ct) is null) break;
             }
         }
         finally
@@ -152,7 +152,7 @@ public sealed class ClientSession : IAsyncDisposable
     {
         Log.Add(LogKind.Feed, message);
         IReadOnlyList<string> errors;
-        lock (_layoutLock) errors = Layout.DispatchFeed(message);
+        lock (_layoutLock) errors = Layout.DispatchChannel(message);
         foreach (var error in errors)
         {
             bool first;

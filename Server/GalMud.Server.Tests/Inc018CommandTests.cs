@@ -109,18 +109,27 @@ public sealed class Inc018CommandTests : GameTestBase
     }
 
     [Fact]
-    [Covers("SUBSCRIBE", "invalid_arguments", "unknown_feed", "not_logged_on")]
+    [Covers("SUBSCRIBE", "invalid_arguments", "unknown_channel", "channel_restricted", "not_logged_on")]
     [Covers("UNSUBSCRIBE")]
-    public async Task T96_Subscribe()
+    [Covers("CHANNELS", "not_logged_on")]
+    public async Task T96_Subscribe_Channels()
     {
         await using (var stranger = await Server.ConnectAsync())
+        {
             await Error(stranger, "SUBSCRIBE NAV", "not_logged_on");
+            await Error(stranger, "CHANNELS", "not_logged_on");
+        }
         await using var p = await PilotAsync();
+        var channels = (await Ok(p.Client, "CHANNELS")).GetProperty("channels").EnumerateArray().Select(c => c.GetProperty("name").GetString()).ToList();
+        Assert.Equal(new[] { "nav", "grid", "ch1" }, channels);
         await Ok(p.Client, "SUBSCRIBE NAV");
         Assert.NotNull(await p.Client.NextFeedAsync(TimeSpan.FromSeconds(2)));
         await Ok(p.Client, "UNSUBSCRIBE NAV");
+        await Ok(p.Client, "SUBSCRIBE 1"); // a stock alias of CH1
         await Error(p.Client, "SUBSCRIBE", "invalid_arguments");
-        await Error(p.Client, "SUBSCRIBE WEAPONS", "unknown_feed");
+        await Error(p.Client, "SUBSCRIBE WEAPONS", "unknown_channel");
+        await Error(p.Client, "SUBSCRIBE 0", "channel_restricted");
+        await Error(p.Client, "SUBSCRIBE POSITIONS", "channel_restricted");
     }
 
     // --- Alert and confirmation -------------------------------------------------------------------

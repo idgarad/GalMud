@@ -22,7 +22,7 @@ public sealed class Inc015Tests : GameTestBase
         {
             var next = await client.NextFeedAsync(until - DateTime.UtcNow);
             if (next is not { } message) break;
-            if (message.GetProperty("feed").GetString() == feed) got.Add(message);
+            if (message.GetProperty("channel").GetString() == feed) got.Add(message.GetProperty("data")); // ADR 006 envelope
         }
         return got;
     }
@@ -44,7 +44,7 @@ public sealed class Inc015Tests : GameTestBase
 
         var reply = await client.SendAsync("SUBSCRIBE CH1");
         AssertOk(reply);
-        Assert.Contains("ch1", reply.GetProperty("feeds").EnumerateArray().Select(f => f.GetString()));
+        Assert.Contains("ch1", reply.GetProperty("channels").EnumerateArray().Select(f => f.GetString()));
 
         var pushes = await CollectAsync(client, "ch1", TimeSpan.FromSeconds(3.3));
         Assert.InRange(pushes.Count, 3, 4); // once a second, not five times
@@ -78,10 +78,11 @@ public sealed class Inc015Tests : GameTestBase
         Assert.True(Missing(beacon, "name") && Missing(beacon, "parent") && Missing(beacon, "radiusKm"));
         Assert.Equal(HomeTemplate.Derelict.Z, Km(beacon)[2], 6);
         Assert.DoesNotContain(objects, o => o.GetProperty("id").GetString() == $"ship:{ownId}" || o.GetProperty("id").GetString() == $"beacon:{ownId}");
-        // Indexes are the session's, shared with LIST.
+        // The same ids as LIST; no per-connection index, since every subscriber gets the same entry (INC-023).
         var list = await client.SendAsync("LIST");
-        Assert.Equal(Objects(list).Single(o => o.GetProperty("kind").GetString() == "beacon").GetProperty("index").GetInt32(),
-            beacon.GetProperty("index").GetInt32());
+        Assert.Equal(Objects(list).Single(o => o.GetProperty("kind").GetString() == "beacon").GetProperty("id").GetString(),
+            beacon.GetProperty("id").GetString());
+        Assert.False(beacon.TryGetProperty("index", out _));
 
         AssertOk(await client.SendAsync("UNSUBSCRIBE CH1"));
         await Task.Delay(300);

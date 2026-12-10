@@ -1,0 +1,16 @@
+NAME: CHANNELS
+SUMMARY: The channels you can subscribe to.
+USAGE: CHANNELS
+SEE ALSO: SUBSCRIBE
+---
+Lists the channels this connection can subscribe to: each one's name and
+stock aliases, what it carries, its owner, the type of its entries, how
+often it publishes (rateHz), how long each entry is kept (ttlS), and
+whether you are subscribed. Channels only the server reads, such as
+Channel 0, are not listed.
+
+Example:
+  CHANNELS
+
+Errors:
+  not_logged_on  Log on first.

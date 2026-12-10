@@ -25,6 +25,13 @@ builder.Services.AddSingleton<SimulationHost>();
 builder.Services.AddSingleton<ILiveShips>(sp => sp.GetRequiredService<SimulationHost>());
 builder.Services.AddHostedService(sp => sp.GetRequiredService<SimulationHost>());
 builder.Services.AddSingleton<OrderPipeline>();
+// Channels (ADR 006): the registry, the source methods, the pump that runs them, and the archive.
+builder.Services.AddSingleton<GalMud.Server.Channels.ChannelHub>();
+builder.Services.AddSingleton<GalMud.Server.Channels.ChannelSources>();
+builder.Services.AddSingleton<GalMud.Server.Channels.ChannelPump>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<GalMud.Server.Channels.ChannelPump>());
+builder.Services.AddSingleton<GalMud.Server.Channels.ChannelArchive>();
+builder.Services.AddHostedService(sp => sp.GetRequiredService<GalMud.Server.Channels.ChannelArchive>());
 
 var app = builder.Build();
 
@@ -38,7 +45,7 @@ await TestUsers.SeedIfEnabledAsync(app.Configuration, app.Environment, app.Servi
 app.UseWebSockets();
 app.Map("/ws", (HttpContext context, AccountStore accounts, WorldStore world, BookmarkStore bookmarks, SimulationHost sim,
         OrderPipeline orders, ILogger<GameSession> logger, IHostApplicationLifetime lifetime) =>
-    WebSocketEndpoint.HandleAsync(context, new GameSession(accounts, world, bookmarks, sim, orders), logger, lifetime.ApplicationStopping));
+    WebSocketEndpoint.HandleAsync(context, new GameSession(accounts, world, bookmarks, sim, orders, app.Services.GetRequiredService<GalMud.Server.Channels.ChannelHub>()), logger, lifetime.ApplicationStopping));
 
 app.Run();
 

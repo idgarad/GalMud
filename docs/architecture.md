@@ -108,13 +108,13 @@ Intent and premise: [product.md](product.md).
 - A client must read messages continuously, not only after sending a command.
 - The reference client now reads in the background and hands pushes to Lua `on_feed` handlers.
 
-**Owner.** Idgarad Lyracant (project lead). **Status.** Decided under the INC-006 authorization, 2026-12-09.
+**Owner.** Idgarad Lyracant (project lead). **Status.** Decided under the INC-006 authorization, 2026-12-09. The one-connection, ordering and per-connection subscription decisions stand; the feeds themselves are superseded by ADR 006 (INC-023).
 
-## ADR 006 · Channels: owned, typed, time-limited streams of JSON entries (proposed)
+## ADR 006 · Channels: owned, typed, time-limited streams of JSON entries
 
 **Context.** The project lead's model (2026-12-10; product.md, LCI): information starts as properties and methods of things, the ship and later every fitted device, like class instances. It is directed into channels; views subscribe to channels and compose their panels from them. Players will build their own views on the same API. ADR 005's feeds (`nav`, `grid`, `ch1`) were built before this model: three hand-written push builders with fixed rates, each with its own message shape. The grid feed even puts per-connection LIST indexes into what should be one payload for every subscriber.
 
-**Decision (proposed).**
+**Decision.**
 - **A channel is a stream of JSON entries.** Every channel has:
   - **A name, and stock aliases:** `ch1` and Channel 1; later `MOUNT_01` and `m01_50mmHRG`.
   - **An owner:** the server, a ship, a device, a fleet or a player. The owner decides who it is shared with, through view grants.
@@ -124,6 +124,7 @@ Intent and premise: [product.md](product.md).
 - **Stock server-side channels.** Some channels are server-only and never subscribed or granted. They hold the truth the simulation works from, for example every ship's position in a system. Channel 0, which feeds collision avoidance, is the first. Player-visible channels are derived from them through sensing, so a ship only ever learns what it could know.
 - **Every entry has the same envelope:** `channel`, `owner`, `seq` (per channel), `utc`, `ttlS`, `type` (the kind of entry, which names its definition), `source` (the object it is about or from), then `data`. Every subscriber gets exactly the same entry. Per-connection presentation such as LIST indexes belongs to the client, never to the channel.
 - **Entries are read tolerantly.** A reader takes the fields it knows and ignores the rest, and a missing field reads as not available. Entry types are published specifications with versions, and an entry can be inspected for its definition: units, static or variable, baseline, display helpers.
+- **Clients may cache.** A client may keep any entries it has received, for as long and in whatever form it likes (the lead, 2026-12-10). The server's TTL bounds only what the server holds.
 - **Finding channels.** `CHANNELS` lists the channels a console may see: name, aliases, owner, type, rate and TTL. Subscribing names a channel or an alias.
 - **Enforcement stays where ADR 005 and the information model put it.** The channel-feed enforcement point checks every subscription and delivery against the console's view.
 
@@ -136,7 +137,13 @@ Intent and premise: [product.md](product.md).
 - The client's `on_feed` becomes per-channel handling, and a panel can name several source channels, merged in time order.
 - The archive needs a storage and volume decision. A 20 Hz simulation across many ships cannot log every tick of every channel, so the archive needs a sampling rule for each channel type.
 
-**Owner.** Idgarad Lyracant (project lead). **Status.** Proposed by the agent, 2026-12-10, from the lead's direction; awaiting the lead's decision.
+**Approach (INC-023, JUDGMENT).**
+- **Storage.** A PostgreSQL table, `channel_archive` (schema 8): channel, owner, seq, utc, type, source and the `data` as `jsonb`, indexed by owner, channel and time. A background writer inserts what is waiting once a second, and once more when the server stops; a failed write is logged and never stops the channels.
+- **Sampling.** Each channel spec has an archive interval: an entry is archived if that long has passed since the last one archived on that instance (`nav` and `positions` every second, `grid` every 5 s, `ch1` every 10 s). An interval of zero archives every entry, which event channels will use.
+- **Stock channels built.** `nav`, `grid` and `ch1` for each ship, and the server-only `positions` (Channel 0, aliases `0` and `channel0`) for each running system, published once a second whether or not anyone subscribes. A pump runs each subscribed channel's source method at its rate, so a channel nobody reads costs nothing except where the archive needs it.
+- **Known gap.** `grid` and `ch1` lost their LIST indexes, which were per connection. Pilots name objects by name or id, or use the LIST window.
+
+**Owner.** Idgarad Lyracant (project lead). **Status.** Decided by the project lead, 2026-12-10, including the archive ("Yes, including the archive"); built in INC-023. Retention of the archive is not yet decided.
 
 ## Home systems (decided in intent, design proposed)
 

@@ -124,6 +124,25 @@ public sealed class SimulationHost : BackgroundService, ILiveShips
         }
     }
 
+    /// <summary>
+    /// Every active system with its ships' true positions and velocities (ADR 006: the server-only positions
+    /// channel). The ship's own id is the server's truth, so this never goes to a client.
+    /// </summary>
+    public IReadOnlyList<(long SystemId, IReadOnlyList<(long ShipId, Vec3 PositionKm, Vec3 VelocityKmS)> Ships)> ActiveSystems()
+    {
+        lock (_lock)
+        {
+            return _systems.Values.Select(sys => (sys.Id,
+                (IReadOnlyList<(long, Vec3, Vec3)>)sys.Ships.Values.Select(s => (s.Id, s.PositionKm, s.VelocityKmS)).ToList())).ToList();
+        }
+    }
+
+    /// <summary>Whether the ship is in an active system now.</summary>
+    public bool IsLive(long shipId)
+    {
+        lock (_lock) return _shipSystems.ContainsKey(shipId);
+    }
+
     /// <inheritdoc />
     public LiveShip? Live(long shipId) =>
         WithShip<LiveShip?>(shipId, (_, s) => new LiveShip(s.PositionKm, s.VelocityKmS, s.InTransit), null);

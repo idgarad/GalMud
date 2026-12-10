@@ -1,5 +1,6 @@
 using System.Globalization;
 using GalMud.Server.Accounts;
+using GalMud.Server.Channels;
 using GalMud.Server.Simulation;
 using GalMud.Server.World;
 
@@ -21,6 +22,7 @@ public sealed class GameSession
     private readonly BookmarkStore _bookmarks;
     private readonly SimulationHost _sim;
     private readonly OrderPipeline _orders;
+    private readonly ChannelHub _hub;
     private long? _shipId;
     private long _accountId;
     /// <summary>The system this session is attached to, keeping it active.</summary>
@@ -29,14 +31,9 @@ public sealed class GameSession
     /// <summary>Session-scoped short references ("TARGET 1"), assigned on first appearance and never reused.</summary>
     private readonly Dictionary<string, int> _indexes = new();
 
-    /// <summary>
-    /// Opaque session-scoped references for scan contacts, keyed by the server's ship ID. A contact keeps
-    /// its reference across scans (the crew is tracking it), but the reference never reveals the ship's ID.
-    /// </summary>
-    private readonly Dictionary<long, string> _contactIds = new();
-
-    public GameSession(AccountStore accounts, WorldStore world, BookmarkStore bookmarks, SimulationHost sim, OrderPipeline orders)
+    public GameSession(AccountStore accounts, WorldStore world, BookmarkStore bookmarks, SimulationHost sim, OrderPipeline orders, ChannelHub hub)
     {
+        _hub = hub;
         _accounts = accounts;
         _world = world;
         _bookmarks = bookmarks;
@@ -44,8 +41,23 @@ public sealed class GameSession
         _orders = orders;
     }
 
-    /// <summary>Ends the session's presence; the last connection out freezes the system.</summary>
+    /// <summary>Ends the session: its subscriptions, and its presence (the last connection out freezes the system).</summary>
     public async Task CloseAsync()
+    {
+        await _sync.WaitAsync();
+        try
+        {
+            foreach (var sub in _subscriptions.Values) _hub.Unsubscribe(sub.Instance);
+            _subscriptions.Clear();
+        }
+        finally
+        {
+            _sync.Release();
+        }
+        await LeaveSystemAsync();
+    }
+
+    private async Task LeaveSystemAsync()
     {
         if (_systemId is { } systemId)
         {
@@ -94,6 +106,7 @@ public sealed class GameSession
             "ALERT" => _shipId is { } s6 ? Alert(cmd, s6, args) : Reply.NotLoggedOn(cmd),
             "COURSE" => _shipId is { } s7 ? Course(cmd, s7) : Reply.NotLoggedOn(cmd),
             "SUBSCRIBE" or "UNSUBSCRIBE" => _shipId is not null ? Subscription(cmd, args, verb == "SUBSCRIBE") : Reply.NotLoggedOn(cmd),
+            "CHANNELS" => _shipId is not null ? Channels(cmd) : Reply.NotLoggedOn(cmd),
             "BOOKMARK" => _shipId is { } s8 ? await BookmarkAsync(cmd, s8, args, ct) : Reply.NotLoggedOn(cmd),
             "BOOKMARKS" => _shipId is { } s9 ? await BookmarksAsync(cmd, s9, args, ct) : Reply.NotLoggedOn(cmd),
             "UNBOOKMARK" => _shipId is not null ? await UnbookmarkAsync(cmd, args, ct) : Reply.NotLoggedOn(cmd),
@@ -109,7 +122,7 @@ public sealed class GameSession
     {
         "REGISTER", "LOGON", "WHERE", "LIST", "SCAN", "ORBIT", "APPROACH", "KEEP", "GOTO", "HOLD", "ALL",
         "EMERGENCY", "SPEED", "WARPTO", "ENGAGE", "ACCEPT", "CONFIRM", "ALERT", "COURSE", "SUBSCRIBE",
-        "UNSUBSCRIBE", "MAN", "ALIGN", "BOOKMARK", "BOOKMARKS", "UNBOOKMARK",
+        "UNSUBSCRIBE", "MAN", "ALIGN", "BOOKMARK", "BOOKMARKS", "UNBOOKMARK", "CHANNELS",
     };
 
     // MAN [<topic>]: the in-game manual (INC-009). Works before LOGON.
@@ -170,13 +183,13 @@ public sealed class GameSession
         {
             // Attach to the new system before leaving the old, so a re-logon never freezes what it returns to.
             await _sim.AttachAsync(fix.SystemId, ct);
-            await CloseAsync();
+            await LeaveSystemAsync();
             _systemId = fix.SystemId;
         }
         _shipId = result.ShipId;
         _accountId = result.AccountId;
         _indexes.Clear();
-        _contactIds.Clear();
+        RebindSubscriptions(); // the same channels, now of this ship
         return new { cmd, ok = true, ship = Reply.Ship(fix) };
     }
 
@@ -493,7 +506,7 @@ public sealed class GameSession
         }, Reply.Error(cmd, "ship_not_active", "The ship is not in an active system."));
 
     /// <summary>The navigation report shared by COURSE and the NAV feed. Call under the simulation lock.</summary>
-    private static IEnumerable<KeyValuePair<string, object?>> CourseFields(SystemState sys, ShipState ship) =>
+    internal static IEnumerable<KeyValuePair<string, object?>> CourseFields(SystemState sys, ShipState ship) =>
         new Dictionary<string, object?>
         {
             ["alert"] = SimStore.AlertName(ship.Alert),
@@ -535,56 +548,87 @@ public sealed class GameSession
             }).ToList(),
         };
 
-    // ------------------------------------------------------------------ feeds (INC-006, ADR 005)
+    // ------------------------------------------------------------------ channels (ADR 006)
 
-    /// <summary>The feeds a connection can subscribe to.</summary>
-    public static readonly IReadOnlyList<string> KnownFeeds = new[] { "nav", "grid", "ch1" };
+    /// <summary>One of this connection's subscriptions: the channel instance, and the last entry delivered.</summary>
+    private sealed class Sub
+    {
+        public required ChannelInstance Instance { get; set; }
+        public long LastSeq { get; set; }
+    }
 
-    /// <summary>How often the CH1 feed is pushed (INC-015): Channel 1 is system-scale and changes slowly.</summary>
-    public static readonly TimeSpan Ch1Interval = TimeSpan.FromSeconds(1);
+    private readonly Dictionary<ChannelSpec, Sub> _subscriptions = new();
 
-    /// <summary>How often the GRID feed re-reads object identities from the database; positions are live.</summary>
-    private static readonly TimeSpan GridRefresh = TimeSpan.FromSeconds(5);
-
-    private readonly SortedSet<string> _feeds = new(StringComparer.Ordinal);
-    private (DateTime At, long SystemId, IReadOnlyList<Channel1Object> Objects, IReadOnlyList<PassiveContact> Ships)? _grid;
-    private (DateTime At, long SystemId, string SystemName, IReadOnlyList<Channel1Object> Objects)? _ch1;
-    private DateTime _ch1PushedAt = DateTime.MinValue;
-
-    // SUBSCRIBE <feed> | UNSUBSCRIBE <feed>
+    // SUBSCRIBE <channel> | UNSUBSCRIBE <channel>: by name or stock alias.
     private object Subscription(string cmd, IReadOnlyList<string> args, bool on)
     {
         if (args.Count != 2)
-            return Reply.Error(cmd, "invalid_arguments", $"Usage: {cmd.ToUpperInvariant()} <feed>. Feeds: {string.Join(", ", KnownFeeds.Select(f => f.ToUpperInvariant()))}.");
-        var feed = args[1].ToLowerInvariant();
-        if (!KnownFeeds.Contains(feed)) return Reply.Error(cmd, "unknown_feed", $"There is no feed '{args[1]}'.");
-        if (on) _feeds.Add(feed); else _feeds.Remove(feed);
-        return new { cmd, ok = true, feed, feeds = _feeds.ToArray() };
+            return Reply.Error(cmd, "invalid_arguments", $"Usage: {cmd.ToUpperInvariant()} <channel>. CHANNELS lists them.");
+        if (StockChannels.Find(args[1]) is not { } spec)
+            return Reply.Error(cmd, "unknown_channel", $"There is no channel '{args[1]}'. CHANNELS lists them.");
+        if (spec.ServerOnly)
+            return Reply.Error(cmd, "channel_restricted", $"Channel '{args[1]}' is the server's own: it cannot be subscribed.");
+        if (on) Subscribe(spec);
+        else if (_subscriptions.Remove(spec, out var sub)) _hub.Unsubscribe(sub.Instance);
+        return new { cmd, ok = true, channel = spec.Name, channels = SubscribedNames() };
     }
 
+    private string[] SubscribedNames() => _subscriptions.Keys.Select(s => s.Name).OrderBy(n => n, StringComparer.Ordinal).ToArray();
+
+    private string OwnerFor(ChannelSpec spec) => spec.Owner == OwnerKind.System
+        ? ChannelHub.SystemOwner(_systemId!.Value)
+        : ChannelHub.ShipOwner(_shipId!.Value);
+
+    private void Subscribe(ChannelSpec spec)
+    {
+        if (_subscriptions.ContainsKey(spec)) return;
+        var instance = _hub.Instance(spec, OwnerFor(spec));
+        _hub.Subscribe(instance);
+        // The newest entry still in memory comes at once; later ones as they are published.
+        _subscriptions[spec] = new Sub { Instance = instance, LastSeq = Math.Max(0, instance.LastSeq - 1) };
+    }
+
+    private void RebindSubscriptions()
+    {
+        var specs = _subscriptions.Keys.ToList();
+        foreach (var sub in _subscriptions.Values) _hub.Unsubscribe(sub.Instance);
+        _subscriptions.Clear();
+        foreach (var spec in specs) Subscribe(spec);
+    }
+
+    // CHANNELS: the channels this console may subscribe to (ADR 006). Server-only channels are never listed.
+    private object Channels(string cmd) => new
+    {
+        cmd, ok = true,
+        channels = StockChannels.All.Where(c => !c.ServerOnly).Select(c => new
+        {
+            name = c.Name, aliases = c.Aliases, summary = c.Summary, type = c.Type, owner = OwnerFor(c),
+            rateHz = c.Interval is { } every ? 1 / every.TotalSeconds : (double?)null,
+            ttlS = c.TtlS, subscribed = _subscriptions.ContainsKey(c),
+        }).ToArray(),
+    };
+
     /// <summary>
-    /// Builds this connection's feed messages for one push, one per subscribed feed. Called by the endpoint's
-    /// feed loop; serialised with command handling, because both use the session's indexes.
+    /// The entries published on this connection's channels since the last call, in time order (ADR 006). Every
+    /// subscriber of a channel receives the same entries. Called by the endpoint's push loop.
     /// </summary>
     public async Task<IReadOnlyList<object>> BuildPushesAsync(CancellationToken ct)
     {
         await _sync.WaitAsync(ct);
         try
         {
-            if (_shipId is not { } shipId || _feeds.Count == 0) return Array.Empty<object>();
-            var pushes = new List<object>();
-            foreach (var feed in _feeds)
+            if (_subscriptions.Count == 0) return Array.Empty<object>();
+            var now = DateTimeOffset.UtcNow;
+            var entries = new List<ChannelEntry>();
+            foreach (var sub in _subscriptions.Values)
             {
-                var push = feed switch
+                foreach (var e in sub.Instance.Since(sub.LastSeq, now))
                 {
-                    "nav" => NavPush(shipId),
-                    "grid" => await GridPushAsync(shipId, ct),
-                    "ch1" => await Ch1PushAsync(shipId, ct),
-                    _ => null,
-                };
-                if (push is not null) pushes.Add(push);
+                    entries.Add(e);
+                    sub.LastSeq = e.Seq;
+                }
             }
-            return pushes;
+            return entries.OrderBy(e => e.Utc).Select(e => e.ToMessage()).ToList();
         }
         finally
         {
@@ -592,109 +636,11 @@ public sealed class GameSession
         }
     }
 
-    private object? NavPush(long shipId) =>
-        _sim.WithShip<object?>(shipId, (sys, ship) =>
-        {
-            var push = new Dictionary<string, object?> { ["feed"] = "nav", ["time"] = sys.Time, ["km"] = ship.PositionKm.ToArray() };
-            foreach (var (key, value) in CourseFields(sys, ship)) push[key] = value;
-            return push;
-        }, null);
-
-    /// <summary>
-    /// The local grid: Channel 1 objects and passive contacts, with live geometry relative to the ship.
-    /// Identities are re-read every <see cref="GridRefresh"/>; positions come from the simulation each push.
-    /// </summary>
-    private async Task<object?> GridPushAsync(long shipId, CancellationToken ct)
-    {
-        if (_systemId is not { } systemId) return null;
-        if (_grid is not { } grid || grid.SystemId != systemId || DateTime.UtcNow - grid.At > GridRefresh)
-        {
-            grid = (DateTime.UtcNow, systemId,
-                await _world.GetChannel1Async(systemId, shipId, ct),
-                await _world.GetShipsAsync(systemId, shipId, ct));
-            _grid = grid;
-        }
-
-        if (_sim.Live(shipId) is not { } own) return null;
-        var objects = new List<(double Range, object Entry)>();
-
-        foreach (var o in grid.Objects)
-        {
-            var live = ShipIdOf(o.Id) is { } id ? _sim.Live(id) : null;
-            var g = Geometry(own, live?.PositionKm ?? o.PositionKm, live?.VelocityKmS ?? Vec3.Zero);
-            objects.Add((g.Range, new
-            {
-                index = IndexOf(o.Id), id = o.Id, source = "ch1", kind = o.Kind, name = o.Name,
-                rangeKm = g.Range, bearing = g.Bearing, pitch = g.Pitch, relKm = g.Rel, closingMs = g.ClosingMs,
-            }));
-        }
-        foreach (var c in grid.Ships)
-        {
-            var live = _sim.Live(c.ShipId);
-            var g = Geometry(own, live?.PositionKm ?? c.PositionKm, live?.VelocityKmS ?? Vec3.Zero);
-            if (g.Range > Sensors.PassiveRangeKm) continue;
-            var id = ContactIdOf(c.ShipId);
-            objects.Add((g.Range, new
-            {
-                index = IndexOf(id), id, source = "scan:passive",
-                rangeKm = g.Range, bearing = g.Bearing, pitch = g.Pitch, relKm = g.Rel, closingMs = g.ClosingMs,
-            }));
-        }
-
-        return new
-        {
-            feed = "grid",
-            rangeKm = Sensors.PassiveRangeKm,
-            objects = objects.OrderBy(x => x.Range).Select(x => x.Entry).ToArray(),
-        };
-    }
-
-    /// <summary>
-    /// Channel 1 for the ship's system (INC-015), at most once per <see cref="Ch1Interval"/>: every object with
-    /// its star-centred position; bodies also give their parent and radius. Identities are re-read every
-    /// <see cref="GridRefresh"/>; ship and beacon positions come from the simulation each push.
-    /// </summary>
-    private async Task<object?> Ch1PushAsync(long shipId, CancellationToken ct)
-    {
-        if (_systemId is not { } systemId) return null;
-        var now = DateTime.UtcNow;
-        if (now - _ch1PushedAt < Ch1Interval) return null;
-        if (_ch1 is not { } ch1 || ch1.SystemId != systemId || now - ch1.At > GridRefresh)
-        {
-            if (await _world.GetFixAsync(shipId, ct) is not { } fix || fix.SystemId != systemId) return null;
-            ch1 = (now, systemId, fix.SystemName, await _world.GetChannel1Async(systemId, shipId, ct));
-            _ch1 = ch1;
-        }
-        _ch1PushedAt = now;
-
-        return new
-        {
-            feed = "ch1",
-            system = new { id = systemId, name = ch1.SystemName },
-            objects = ch1.Objects.Select(o => new
-            {
-                index = IndexOf(o.Id), id = o.Id, kind = o.Kind, name = o.Name, parent = o.ParentId, radiusKm = o.RadiusKm,
-                km = ((ShipIdOf(o.Id) is { } id ? _sim.Live(id)?.PositionKm : null) ?? o.PositionKm).ToArray(),
-            }).ToArray(),
-        };
-    }
-
-    private static (double Range, double Bearing, double Pitch, double[] Rel, double ClosingMs) Geometry(
-        LiveShip own, Vec3 at, Vec3 velocity)
-    {
-        var rel = at - own.PositionKm;
-        var r = Relative.From(own.PositionKm, at);
-        var closing = r.RangeKm > 1e-12 ? -Vec3.Dot(velocity - own.VelocityKmS, rel / r.RangeKm) * 1000 : 0;
-        return (r.RangeKm, r.Bearing, r.Pitch, rel.ToArray(), closing);
-    }
-
-    /// <summary>The ship behind a Channel 1 reference (<c>ship:N</c> or <c>beacon:N</c>), if any.</summary>
-    private static long? ShipIdOf(string id)
-    {
-        var colon = id.IndexOf(':');
-        return colon > 0 && id[..colon] is "ship" or "beacon"
-               && long.TryParse(id[(colon + 1)..], NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : null;
-    }
+    /// <summary>Whether the ship knows an object by this reference: on its Channel 1, or a contact it holds.</summary>
+    private async Task<bool> KnownToShipAsync(string id, CancellationToken ct) =>
+        id.StartsWith("contact:", StringComparison.Ordinal)
+            ? _hub.ContactShip(_shipId!.Value, id) is not null
+            : (await _world.GetChannel1Async(_systemId!.Value, _shipId!.Value, ct)).Any(o => o.Id == id);
 
     private static object DescribeAction(ShipState ship, PendingAction action) => action switch
     {
@@ -747,7 +693,7 @@ public sealed class GameSession
         else if (lower.StartsWith(BookmarkPrefix, StringComparison.Ordinal))
             id = lower; // the account's own: no need to have been listed
         else if (token.Contains(':'))
-            id = _indexes.ContainsKey(lower) ? lower : null;
+            id = _indexes.ContainsKey(lower) || await KnownToShipAsync(lower, ct) ? lower : null;
         else
         {
             var matches = (await _world.GetChannel1Async(_systemId!.Value, _shipId!.Value, ct))
@@ -765,8 +711,7 @@ public sealed class GameSession
         {
             "body" => new TargetRef(TargetKind.Body, number, token),
             "ship" or "beacon" => new TargetRef(TargetKind.Ship, number, token),
-            "contact" => _contactIds.FirstOrDefault(kv => kv.Value == id) is { Value: not null } c
-                ? new TargetRef(TargetKind.Ship, c.Key, token) : null,
+            "contact" => _hub.ContactShip(_shipId!.Value, id) is { } contact ? new TargetRef(TargetKind.Ship, contact, token) : null,
             "bookmark" => await _bookmarks.GetAsync(_accountId, number, ct) is { } b && b.SystemId == _systemId ? PointOf(b, token) : null,
             _ => null,
         };
@@ -940,15 +885,8 @@ public sealed class GameSession
 
     // ------------------------------------------------------------------ helpers
 
-    private string ContactIdOf(long shipId)
-    {
-        if (!_contactIds.TryGetValue(shipId, out var id))
-        {
-            id = "contact:" + (_contactIds.Count + 1).ToString(CultureInfo.InvariantCulture);
-            _contactIds[shipId] = id;
-        }
-        return id;
-    }
+    // A contact's reference is the ship's, shared by all its consoles and its channels (ADR 006).
+    private string ContactIdOf(long shipId) => _hub.ContactId(_shipId!.Value, shipId);
 
     /// <summary>Orders objects nearest-first, gives each its session index, and adds range, bearing and pitch.</summary>
     private IEnumerable<object> Describe(ShipFix observer, IReadOnlyList<Channel1Object> objects) =>

@@ -31,7 +31,7 @@ public sealed class MainWindow : Window
     private readonly TextBox _command = new() { PlaceholderText = "Command, e.g. LOGON <name> <password>   (Enter sends, Up/Down recalls)", FontFamily = Mono };
     private readonly ObservableCollection<Control> _logLines = new();
     private readonly ListBox _log = new() { FontFamily = Mono, FontSize = 12 };
-    private readonly CheckBox _showFeeds = new() { Content = "Show feed messages in the raw log (several a second)" };
+    private readonly CheckBox _showFeeds = new() { Content = "Show channel entries in the raw log (several a second)" };
     private readonly TabControl _tabs = new() { Margin = new Thickness(8, 0, 4, 0) };
     private readonly string _layoutPath;
     private readonly string? _initialView;
@@ -188,8 +188,8 @@ public sealed class MainWindow : Window
         panel.Children.Add(new SelectableTextBlock { Text = "Layout: " + _layoutPath, FontFamily = Mono });
         panel.Children.Add(new SelectableTextBlock
         {
-            Text = "Feeds the layout subscribes to after logon: " +
-                   (_session.Layout.Feeds.Count == 0 ? "none" : string.Join(", ", _session.Layout.Feeds)),
+            Text = "Channels the layout subscribes to after logon: " +
+                   (_session.Layout.Channels.Count == 0 ? "none" : string.Join(", ", _session.Layout.Channels)),
             FontFamily = Mono,
         });
         panel.Children.Add(_showFeeds);

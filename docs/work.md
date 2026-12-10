@@ -47,8 +47,53 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
     - `MOUNT_01` means whatever is in that mount. A layout bound to it survives a refit, even to a different kind of device, and the mismatch is handled quietly (lead, 2026-12-10: "we ask and ignore as appropriate"). A panel asks for the fields it wants; a field the device does not have reads as not available (NA), never as an error. For example, the rate of fire of a Radar Booster in MOUNT_01 is NA. So the specifications must let a reader skip what it doesn't know and miss what isn't there, as with XML.
     - `m01_50mmHRG` means that particular gun in that mount. After a refit it simply goes quiet or disappears.
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
-- **INC-023 (next, chosen by the lead 2026-12-10): the 3D local grid.** Navigation's local grid defaults to 3D (drag to rotate, wheel to zoom, a 2D toggle), with the current leg drawn: a line from the ship to its destination or target, the target highlighted. That needs the order's target as a channel id, without revealing an unidentified contact's ship id.
+- **INC-024 (next, chosen by the lead 2026-12-10; first numbered INC-023): the 3D local grid.** Navigation's local grid defaults to 3D (drag to rotate, wheel to zoom, a 2D toggle), with the current leg drawn: a line from the ship to its destination or target, the target highlighted. That needs the order's target as a channel id, without revealing an unidentified contact's ship id.
 - **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
+
+## INC-023 · Channels: owned, typed, time-limited entries with an archive
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "I want to make sure you understand our general philosophy on how we are sharing information via channels. YOu may need to take a moment to refactor based on that understanding", with "don't forget an owner and messages should have a time to live... we will log channel information to archives so we can potentially recreate events... a stock set of server-side only channels that hold information like ship positions". Asked whether to refactor now, the lead answered "Yes, including the archive", which also decides ADR 006. During the work: "We can allow the client to cache any channel history they have recieved as they see fit."
+
+**Acceptance criteria**
+1. **Channels, not feeds.** `nav`, `grid` and `ch1` are channels: each has an owner (`ship:<id>`), a source method run at its rate, entries kept in memory for a time to live, and stock aliases (`1` and `channel1` for `ch1`). Every subscriber of a channel gets the same entries; nothing in an entry depends on the connection (so no LIST indexes).
+2. **A common envelope** on every entry: `channel`, `owner`, `seq`, `utc`, `ttlS`, `type`, `source`, `data`.
+3. **A server-only stock channel.** `positions` (Channel 0) holds every ship's true position and velocity for each running system, and cannot be subscribed (`channel_restricted`).
+4. **An archive separate from memory.** Entries are sampled into a `channel_archive` table at a per-channel interval; TTL never touches the archive.
+5. **Discovery.** `CHANNELS` lists what the connection may subscribe to, with owner, type, rate and TTL.
+6. **A log panel kind.** `window{ kind = "log", sources = {...}, filter, format, max }` merges entries from several channels in time order. The default layout has a Ship's log in Operations as an example. `on_channel` replaces `on_feed`, and `view{ channels }` replaces `feeds`.
+7. The protocol, the client API, ADR 006 and the MAN pages describe it, and the full regression with the live tour passes.
+
+**Excluded.** Device channels, view grants on channels, archive retention and reads (`LOG SINCE`), a "while you were gone" summary, the 3D local grid (INC-024).
+
+**Result (2026-12-10)**
+- **Server** (`Server/GalMud.Server/Channels/`):
+  - `ChannelModel.cs`: `ChannelEntry` and its envelope, `ChannelSpec` (name, aliases, owner kind, type, rate, TTL, archive interval, server-only) and `StockChannels`.
+  - `ChannelHub.cs`: one `ChannelInstance` per channel and owner (entries within their TTL, a sequence, subscribers), publishing, the archive queue, and each ship's contact references, which moved here from the session so every console and channel of a ship uses the same `contact:N`.
+  - `ChannelSources.cs`: the methods behind `nav` (COURSE plus time and position), `grid`, `ch1` and `positions`, moved out of `GameSession`.
+  - `ChannelServices.cs`: `ChannelPump` (every 50 ms, runs each subscribed channel that is due, and `positions` for every running system) and `ChannelArchive` (a batch insert every second and at stop; errors are logged).
+  - Schema 8 adds `channel_archive`. `GameSession` subscribes to hub instances, drains them in time order, adds `CHANNELS`, and accepts as a target an id its ship knows (on Channel 1, or a contact it holds). `unknown_feed` is now `unknown_channel`.
+- **Client:** `on_channel`, `view{ channels }`, `LayoutHost.DispatchChannel` and `Channels`, and the `log` window kind (sources, optional filter, format, max; errors reported as `log '<id>': ...`). The desktop client and CLI show log windows as lists. The default layout reads `entry.data`, drops LIST indexes from channel-built lines and plot labels (names or ids instead), and adds the Ship's log.
+- **Docs:** ADR 006 decided, with the archive approach as JUDGMENT; ADR 005 notes the feeds are superseded; Server and Client READMEs; MAN subscribe and channels. `tests/live/warp-tour.ps1` reads the `ch1` entry's `data`.
+- **Known gap:** grid, Channel 1 and system list lines no longer show LIST indexes. Pilots use names, ids, menus or the LIST window.
+- **Tests:**
+  - T102 (hub): one instance per owner; two readers get the same entry objects; entries leave memory at their TTL while `seq` goes on; the archive samples every 5 s for `grid`; the envelope's fields in order.
+  - T103 (server): CHANNELS lists `nav`, `grid`, `ch1` with the ship as owner and `ch1`'s aliases; `SUBSCRIBE 0` is restricted; nav entries carry the envelope with rising `seq`; after a flush the archive holds the ship's `nav` and the system's `positions` with this ship in it.
+  - T104 (client): a log merging two channels in time order, a late entry placed first, a filter, a source left out, `format` returning nil, `max`, and the declaration errors.
+  - T105 (client): the default Ship's log keeps a line only when the alert or phase changes, and styles red alert.
+  - Existing tests moved to channels and the envelope: server T50 to T53, T58, T88, T93, T96, T98; client T54 to T56, T67, T74, T91, T99.
+- **Mutation checks** (files restored): no TTL pruning made T102 fail; archiving every entry made T102 fail; appending log lines unsorted made T104 fail.
+- **Final run:** `.\regression.ps1 -Live` gave **PASS** in 630 s: server 140 of 140, client 38 of 38, every command PASS, and the live warp tour passed (`Reports/regression/20261210T124219/report.md`). The Test server it started was stopped. Afterwards only wording changed (product.md, MAN course, the names of T50 and T51); T50, T51, T68, T95 and T96 were run again and passed (5 of 5).
+
+**Test cases**
+
+| ID | Case | Expected |
+|---|---|---|
+| T102 | 20 grid entries a second apart on one instance; two readers; reading at t=19 and t=40; the archive queue | Same entry objects for both readers; seq 11 to 20 held at t=19, none at t=40; archived at t=0, 5, 10, 15 |
+| T103 | CHANNELS, SUBSCRIBE 0, SUBSCRIBE NAV, then an archive flush | nav, grid, ch1 owned by the ship; channel_restricted; envelope with rising seq; archive rows for nav and positions |
+| T104 | A log over missiles and guns with a filter, max 3; bad declarations; a failing format | Lines merged by time, filtered and capped; errors name the problem; the format error is reported per log |
+| T105 | Five nav entries, two repeating the previous state | Three log lines, the red one styled alert |
+
+**Stop condition.** The tests and the full regression with `-Live` pass, and the records are updated.
 
 ## INC-022 · Automated alerts end with their operation; order history outlasts a freeze
 

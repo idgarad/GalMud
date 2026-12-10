@@ -62,7 +62,17 @@ public sealed class LayoutHost : IDisposable
     // Declared menus: the kinds they apply to (null: every kind) and their entries, with {id} unfilled.
     private readonly List<(HashSet<string>? Kinds, IReadOnlyList<MenuEntry> Items)> _menus = new();
     private readonly Dictionary<string, LuaFunction> _handlers = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, LuaFunction> _feedHandlers = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LuaFunction> _channelHandlers = new(StringComparer.Ordinal);
+    // Log windows (INC-023): their filter and format functions, and their lines with the time and seq of each.
+    private sealed class LogState
+    {
+        public required LayoutWindow Window { get; init; }
+        public LuaFunction? Filter { get; init; }
+        public required LuaFunction Format { get; init; }
+        public int Max { get; init; }
+        public List<(string Utc, long Seq, ListItem Item)> Lines { get; } = new();
+    }
+    private readonly List<LogState> _logs = new();
     private readonly List<LayoutView> _views = ViewIds.Select(v => new LayoutView(v.Id, v.Title)).ToList();
     private bool _loaded;
 
@@ -75,7 +85,7 @@ public sealed class LayoutHost : IDisposable
 
         _lua["view"] = (Action<LuaTable>)DeclareView;
         _lua["window"] = (Action<LuaTable>)DeclareWindow;
-        _lua["on_feed"] = (Action<string, LuaFunction>)RegisterFeedHandler;
+        _lua["on_channel"] = (Action<string, LuaFunction>)RegisterChannelHandler;
         _lua["set_plot"] = (Action<string, LuaTable?>)SetPlot;
         _lua["set_chart"] = (Action<string, LuaTable?>)SetChart;
         _lua["button"] = (Action<LuaTable>)DeclareButton;
@@ -97,8 +107,12 @@ public sealed class LayoutHost : IDisposable
     public IReadOnlyList<MacroButton> Buttons => _buttons;
     public IReadOnlyList<LayoutView> Views => _views;
 
-    /// <summary>Every feed any view declares, in declaration order, once each. The client subscribes to these.</summary>
-    public IReadOnlyList<string> Feeds => _views.SelectMany(v => v.Feeds).Distinct(StringComparer.Ordinal).ToList();
+    /// <summary>
+    /// Every channel any view declares or any log window draws on, in declaration order, once each. The client
+    /// subscribes to these.
+    /// </summary>
+    public IReadOnlyList<string> Channels => _views.SelectMany(v => v.Channels).Concat(_logs.SelectMany(l => l.Window.Sources))
+        .Distinct(StringComparer.Ordinal).ToList();
 
     /// <summary>Text the script printed. Shown in the client log.</summary>
     public event Action<string>? Output;
@@ -126,10 +140,10 @@ public sealed class LayoutHost : IDisposable
     public IReadOnlyList<string> Dispatch(string replyJson) => Deliver(replyJson, "cmd", _handlers, AnyReply, "reply");
 
     /// <summary>
-    /// Passes a pushed feed message to the <c>on_feed</c> handler for its <c>feed</c>, if there is one.
-    /// Returns the errors raised.
+    /// Passes a channel entry (ADR 006) to the <c>on_channel</c> handler for its <c>channel</c>, if there is one,
+    /// and to every log window that draws on that channel. Returns the errors raised.
     /// </summary>
-    public IReadOnlyList<string> DispatchFeed(string pushJson) => Deliver(pushJson, "feed", _feedHandlers, null, "feed message");
+    public IReadOnlyList<string> DispatchChannel(string entryJson) => Deliver(entryJson, "channel", _channelHandlers, null, "channel entry");
 
     private IReadOnlyList<string> Deliver(string json, string key, Dictionary<string, LuaFunction> handlers, string? any, string what)
     {
@@ -171,6 +185,7 @@ public sealed class LayoutHost : IDisposable
                         errors.Add($"handler '{name}': {Describe(ex)}");
                     }
                 }
+                if (key == "channel") ToLogs(cmd, doc.RootElement, reply, errors);
             }
             finally
             {
@@ -192,15 +207,70 @@ public sealed class LayoutHost : IDisposable
 
     // --- Script API -------------------------------------------------------------------------------
 
-    // view{ id = "navigation", feeds = { "nav", "grid" } }
+    // view{ id = "navigation", channels = { "nav", "grid" } }
     private void DeclareView(LuaTable spec)
     {
         var view = _views.Single(v => v.Id == ViewOf(spec["id"] as string ?? throw new ArgumentException("view: 'id' is required"), "view"));
-        var feeds = new List<string>();
-        if (spec["feeds"] is LuaTable list)
-            foreach (var feed in ArrayValues(list))
-                feeds.Add(feed as string is { Length: > 0 } f ? f.ToLowerInvariant() : throw new ArgumentException($"view '{view.Id}': feeds must be names"));
-        view.Feeds = feeds.Distinct(StringComparer.Ordinal).ToList();
+        view.Channels = Names(spec["channels"], $"view '{view.Id}': channels");
+    }
+
+    private static List<string> Names(object? value, string what)
+    {
+        var names = new List<string>();
+        if (value is LuaTable list)
+            foreach (var item in ArrayValues(list))
+                names.Add(item as string is { Length: > 0 } n ? n.ToLowerInvariant() : throw new ArgumentException($"{what} must be names"));
+        else if (value is not null)
+            throw new ArgumentException($"{what} must be a list of names");
+        return names.Distinct(StringComparer.Ordinal).ToList();
+    }
+
+    // A log window (INC-023): one line per entry from its sources that passes the filter, newest last.
+    //   window{ id = "events", kind = "log", sources = { "nav", "grid" }, max = 200,
+    //           filter = function(entry) return true end, format = function(entry) return "text" or { text = ..., style = ... } end }
+    private void DeclareLog(LayoutWindow window, LuaTable spec)
+    {
+        var sources = Names(spec["sources"], $"window '{window.Id}': sources");
+        if (sources.Count == 0) throw new ArgumentException($"window '{window.Id}': a log needs 'sources', the channels it draws on");
+        var format = spec["format"] as LuaFunction ?? throw new ArgumentException($"window '{window.Id}': a log needs a 'format' function");
+        var filter = spec["filter"] switch
+        {
+            null => null,
+            LuaFunction f => f,
+            _ => throw new ArgumentException($"window '{window.Id}': 'filter' must be a function"),
+        };
+        var max = Number(spec["max"]) is { } m ? (int)m : 200;
+        if (max < 1) throw new ArgumentException($"window '{window.Id}': 'max' must be at least 1");
+        window.Sources = sources;
+        _logs.Add(new LogState { Window = window, Filter = filter, Format = format, Max = max });
+    }
+
+    // Each log window drawing on the entry's channel: filter, format, and insert in time order (then seq).
+    private void ToLogs(string channel, JsonElement root, LuaTable entry, List<string> errors)
+    {
+        var utc = root.TryGetProperty("utc", out var u) && u.ValueKind == JsonValueKind.String ? u.GetString()! : "";
+        var seq = root.TryGetProperty("seq", out var q) && q.ValueKind == JsonValueKind.Number ? q.GetInt64() : 0;
+        foreach (var log in _logs.Where(l => l.Window.Sources.Contains(channel)))
+        {
+            try
+            {
+                object?[]? kept = null;
+                if (log.Filter is { } filter) Run(() => kept = filter.Call(entry));
+                if (kept is not null && (kept.Length == 0 || kept[0] is null or false)) continue;
+                object?[]? formatted = null;
+                Run(() => formatted = log.Format.Call(entry));
+                if (formatted is not { Length: > 0 } || formatted[0] is null) continue;
+                var item = ItemOf(formatted[0], log.Window.Id);
+                var at = log.Lines.FindLastIndex(l => string.CompareOrdinal(l.Utc, utc) < 0 || (l.Utc == utc && l.Seq <= seq)) + 1;
+                log.Lines.Insert(at, (utc, seq, item));
+                if (log.Lines.Count > log.Max) log.Lines.RemoveRange(0, log.Lines.Count - log.Max);
+                log.Window.SetItems(log.Lines.Select(l => l.Item).ToList());
+            }
+            catch (Exception ex) when (ex is LuaException or ArgumentException)
+            {
+                errors.Add($"log '{log.Window.Id}': {(ex is LuaException le ? Describe(le) : ex.Message)}");
+            }
+        }
     }
 
     // window{ id = "ship", title = "Ship", kind = "text" | "list" | "plot" | "chart" | "banner", view = "command" }
@@ -216,9 +286,12 @@ public sealed class LayoutHost : IDisposable
             "plot" => WindowKind.Plot,
             "chart" => WindowKind.Chart,
             "banner" => WindowKind.Banner,
-            _ => throw new ArgumentException($"window '{id}': kind must be \"text\", \"list\", \"plot\", \"chart\" or \"banner\", not \"{kindText}\""),
+            "log" => WindowKind.Log,
+            _ => throw new ArgumentException($"window '{id}': kind must be \"text\", \"list\", \"plot\", \"chart\", \"banner\" or \"log\", not \"{kindText}\""),
         };
-        _windows.Add(new LayoutWindow(id, spec["title"] as string ?? id, kind, ViewOf(spec["view"] as string, $"window '{id}'")));
+        var window = new LayoutWindow(id, spec["title"] as string ?? id, kind, ViewOf(spec["view"] as string, $"window '{id}'"));
+        if (kind == WindowKind.Log) DeclareLog(window, spec);
+        _windows.Add(window);
     }
 
     // button{ label = "Scan", command = "SCAN", view = "command" }
@@ -321,11 +394,12 @@ public sealed class LayoutHost : IDisposable
             : throw new ArgumentException($"{what}: unknown view '{id}' (views: {string.Join(", ", ViewIds.Select(v => v.Id))})");
     }
 
-    // on_feed("nav", function(msg) ... end)
-    private void RegisterFeedHandler(string feed, LuaFunction handler)
+    // on_channel("nav", function(entry) ... end): entry has channel, owner, seq, utc, ttlS, type, source, data.
+    private void RegisterChannelHandler(string channel, LuaFunction handler)
     {
-        if (_feedHandlers.Remove(feed, out var old)) old.Dispose();
-        _feedHandlers[feed] = handler;
+        channel = channel.ToLowerInvariant();
+        if (_channelHandlers.Remove(channel, out var old)) old.Dispose();
+        _channelHandlers[channel] = handler;
     }
 
     // set_plot("grid", { range_km = 100, points = { { x = 1, y = 2, label = "1", style = "beacon" } } })
@@ -442,20 +516,20 @@ public sealed class LayoutHost : IDisposable
         if (items is not null)
         {
             // Array part in index order; non-integer keys are ignored.
-            foreach (var value in ArrayValues(items))
-            {
-                list.Add(value is LuaTable t
-                    ? new ListItem(
-                        t["text"] is { } text ? Convert.ToString(text, CultureInfo.InvariantCulture) ?? ""
-                            : throw new ArgumentException($"set_items('{id}'): an item table needs 'text'"),
-                        t["id"] as string,
-                        t["kind"] as string,
-                        StyleOf(t["style"], id))
-                    : new ListItem(Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""));
-            }
+            foreach (var value in ArrayValues(items)) list.Add(ItemOf(value, id));
         }
         Window(id).SetItems(list);
     }
+
+    // A line: a string, or a table with text and optionally id, kind and style.
+    private static ListItem ItemOf(object? value, string window) => value is LuaTable t
+        ? new ListItem(
+            t["text"] is { } text ? Convert.ToString(text, CultureInfo.InvariantCulture) ?? ""
+                : throw new ArgumentException($"set_items('{window}'): an item table needs 'text'"),
+            t["id"] as string,
+            t["kind"] as string,
+            StyleOf(t["style"], window))
+        : new ListItem(Convert.ToString(value, CultureInfo.InvariantCulture) ?? "");
 
     private static string? StyleOf(object? value, string window) => value switch
     {
@@ -520,9 +594,10 @@ public sealed class LayoutHost : IDisposable
 
     public void Dispose()
     {
-        foreach (var h in _handlers.Values.Concat(_feedHandlers.Values)) h.Dispose();
+        foreach (var h in _handlers.Values.Concat(_channelHandlers.Values)) h.Dispose();
+        foreach (var l in _logs) { l.Filter?.Dispose(); l.Format.Dispose(); }
         _handlers.Clear();
-        _feedHandlers.Clear();
+        _channelHandlers.Clear();
         _lua.Dispose();
     }
 }

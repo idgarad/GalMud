@@ -63,7 +63,7 @@ public sealed class Inc021Tests : GameTestBase
         AssertOk(await client.SendAsync("SUBSCRIBE NAV"));
         var push = await client.NextFeedAsync(TimeSpan.FromSeconds(5));
         Assert.NotNull(push);
-        Assert.Equal(3, Orders(push.Value).Count);
+        Assert.Equal(3, Orders(push.Value.GetProperty("data")).Count);
     }
 
     private static List<JsonElement> Orders(JsonElement report) => report.GetProperty("orders").EnumerateArray().ToList();

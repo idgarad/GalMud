@@ -1,15 +1,21 @@
 -- GalMud default layout (reference client).
 -- A layout only presents data: it fills the views with windows and macro buttons, and turns server replies
--- and pushed feed messages (JSON, see Server/README.md) into window content. It cannot send commands or
--- touch files: buttons and menus hold commands that the pilot sends by choosing them. The client subscribes to the feeds the views declare once logged on.
+-- and channel entries (JSON, see Server/README.md and ADR 006) into window content. It cannot send commands or
+-- touch files: buttons and menus hold commands that the pilot sends by choosing them. The client subscribes to the
+-- channels the views declare (and the log windows draw on) once logged on. This is one example of using the API:
+-- a player's own layout can use the same channels and panels differently.
 --
 -- API:
---   view{ id = "...", feeds = { "nav", "grid" } }   -- views: command, navigation, cartography, tactical, engineering, operations
+--   view{ id = "...", channels = { "nav", "grid" } }   -- views: command, navigation, cartography, tactical, engineering, operations
 --   window{ id = "...", title = "...", kind = "text" | "list" | "plot" | "chart" | "banner", view = "..." }   -- view defaults to command
 --                                               -- banner: lines in a strip across the top of its view (INC-021)
 --   button{ label = "...", command = "...", view = "..." }
 --   on("<cmd>", function(reply) ... end)       -- "*" receives every reply after its own handler
---   on_feed("<feed>", function(msg) ... end)   -- pushed feed messages
+--   on_channel("<channel>", function(entry) ... end)   -- channel entries (ADR 006): entry.channel, owner, seq, utc,
+--                                               -- ttlS, type, source, and entry.data with the channel's own fields
+--   window{ id = "...", kind = "log", sources = { "nav", "grid" }, max = 200,   -- a log over one or more channels
+--     filter = function(entry) return true end,  -- optional: keep this entry?
+--     format = function(entry) return "line" end }  -- a line (or { text =, style = }); nil skips; merged by time
 --   set_text("<window id>", "text")
 --   set_items("<window id>", { "line 1", { text = "line 2", id = "beacon:1", kind = "beacon", style = "bold" } })
 --                                               -- a line with an id and kind gets that kind's menus
@@ -26,15 +32,15 @@
 --   print(value)                                -- writes to the client log
 -- JSON null arrives as nil, so a field the server sent as null is simply missing.
 
--- Views and their feeds ------------------------------------------------------------------------------
+-- Views and their channels ---------------------------------------------------------------------------
 
-view{ id = "command",    feeds = { "nav" } }
-view{ id = "navigation", feeds = { "nav", "grid" } }
-view{ id = "cartography", feeds = { "ch1", "nav" } }
-view{ id = "operations", feeds = { "nav" } }
+view{ id = "command",    channels = { "nav" } }
+view{ id = "navigation", channels = { "nav", "grid" } }
+view{ id = "cartography", channels = { "ch1", "nav" } }
+view{ id = "operations", channels = { "nav" } }
 -- Tactical and Engineering have no systems reporting yet.
 
--- The task at hand (INC-021): a banner at the top of each of these views, filled from the nav feed below.
+-- The task at hand (INC-021): a banner at the top of each of these views, filled from the nav channel below.
 local TASK_VIEWS = { "command", "navigation", "cartography", "operations" }
 for _, v in ipairs(TASK_VIEWS) do
   window{ id = "task_" .. v, title = "Task", kind = "banner", view = v }
@@ -73,8 +79,23 @@ window{ id = "system", title = "System objects",            kind = "list",  view
 
 button{ label = "Bookmarks", command = "BOOKMARKS", view = "cartography" }
 
--- Operations: the ship's orders, newest first, from the nav feed (INC-021). Inventories, crew and supplies come later.
+-- Operations: the ship's orders, newest first, from the nav channel (INC-021). Inventories, crew and supplies come later.
 window{ id = "orders", title = "Orders (newest first)", kind = "list", view = "operations" }
+
+-- The ship's log (INC-023): an example of a log panel. It keeps a line for each nav entry where the alert or the
+-- phase changed, so the 5-a-second channel becomes a short history. A log can draw on several channels at once.
+local last_state = nil
+window{ id = "shiplog", title = "Ship's log", kind = "log", view = "operations", sources = { "nav" }, max = 100,
+  filter = function(e)
+    local state = e.data.alert .. "/" .. e.data.phase
+    local changed = state ~= last_state
+    last_state = state
+    return changed
+  end,
+  format = function(e)
+    local text = string.format("%s  alert %-6s  %s", string.sub(e.utc, 12, 19), string.upper(e.data.alert), (e.data.phase:gsub("_", " ")))
+    return { text = text, style = e.data.alert == "red" and "alert" or nil }
+  end }
 
 -- Formatting -----------------------------------------------------------------------------------------
 
@@ -163,7 +184,7 @@ local function task_lines(c)
   return lines
 end
 
--- Shared by the COURSE reply and the nav feed, which carry the same fields.
+-- Shared by the COURSE reply and the nav channel, which carry the same fields.
 local function course_text(c)
   local lines = {
     string.format("Alert:   %s", string.upper(c.alert)),
@@ -271,7 +292,7 @@ local function show_chart()
   local bodies, markers = {}, {}
   for _, o in ipairs(ch1.objects) do
     if o.kind == "ship" or o.kind == "beacon" then
-      markers[#markers + 1] = { x = o.km[1], y = o.km[2], z = o.km[3], label = o.name or tostring(o.index), style = o.kind }
+      markers[#markers + 1] = { x = o.km[1], y = o.km[2], z = o.km[3], label = o.name or o.id, style = o.kind }
     else
       bodies[#bodies + 1] = { id = o.id, kind = o.kind, name = o.name, parent = o.parent,
         x = o.km[1], y = o.km[2], z = o.km[3], radius_km = o.radiusKm }
@@ -313,14 +334,14 @@ local function show_system()
     local orbit = ""
     if o.parent and by_id[o.parent] then orbit = "orbit " .. range(distance(o.km, by_id[o.parent].km)) end
     local from_ship = own_km and range(distance(o.km, own_km)) or "?"
-    lines[#lines + 1] = { id = o.id, kind = o.kind, text = string.format("%2d  %-28s %-8s %-22s %14s",
-      o.index, string.rep("  ", depth) .. (o.name or o.id), o.kind, orbit, from_ship) }
+    lines[#lines + 1] = { id = o.id, kind = o.kind, text = string.format("%-30s %-8s %-22s %14s",
+      string.rep("  ", depth) .. (o.name or o.id), o.kind, orbit, from_ship) }
     for _, c in ipairs(children[o.id] or {}) do add(c, depth + 1) end
   end
   for _, o in ipairs(roots) do add(o, 0) end
   for _, o in ipairs(others) do
-    lines[#lines + 1] = { id = o.id, kind = o.kind, text = string.format("%2d  %-28s %-8s %-22s %14s",
-      o.index, o.name or "(unidentified)", o.kind, "", own_km and range(distance(o.km, own_km)) or "?") }
+    lines[#lines + 1] = { id = o.id, kind = o.kind, text = string.format("%-30s %-8s %-22s %14s",
+      o.name or "(unidentified)", o.kind, "", own_km and range(distance(o.km, own_km)) or "?") }
   end
   set_items("system", lines)
 end
@@ -443,9 +464,11 @@ on("*", function(r)
   end
 end)
 
--- Feeds ----------------------------------------------------------------------------------------------
+-- Channels (ADR 006) ---------------------------------------------------------------------------------
+-- Each handler gets the whole entry; the channel's own fields are in entry.data.
 
-on_feed("nav", function(m)
+on_channel("nav", function(e)
+  local m = e.data
   local text = course_text(m)
   set_text("course", text)
   set_text("overview", text)
@@ -464,21 +487,22 @@ on_feed("nav", function(m)
   if first then show_system() end -- ranges from the ship; later CH1 pushes keep them current
 end)
 
-on_feed("ch1", function(m)
-  ch1 = m
+on_channel("ch1", function(e)
+  ch1 = e.data
   show_chart()
   show_system()
 end)
 
-on_feed("grid", function(m)
+on_channel("grid", function(e)
+  local m = e.data
   local lines = {}
   local points = { { x = 0, y = 0, label = "", style = "self" } }
   for _, o in ipairs(m.objects) do
     local name = o.name or (o.kind and "(unidentified)") or o.id
-    lines[#lines + 1] = { id = o.id, kind = o.kind or "contact", text = string.format("%2d  %-8s %-18s %14s  %s  %+8.1f m/s",
-      o.index, o.kind or "contact", name, range(o.rangeKm), heading(o), o.closingMs) }
+    lines[#lines + 1] = { id = o.id, kind = o.kind or "contact", text = string.format("%-8s %-18s %14s  %s  %+8.1f m/s",
+      o.kind or "contact", name, range(o.rangeKm), heading(o), o.closingMs) }
     if o.rangeKm <= m.rangeKm then
-      points[#points + 1] = { x = o.relKm[1], y = o.relKm[2], label = tostring(o.index), style = o.kind or "contact" }
+      points[#points + 1] = { x = o.relKm[1], y = o.relKm[2], label = o.name or o.id, style = o.kind or "contact" }
     end
   end
   set_items("grid", lines)

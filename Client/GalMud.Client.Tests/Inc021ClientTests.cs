@@ -43,11 +43,11 @@ public sealed class Inc021ClientTests
         using var host = new LayoutHost();
         var path = Path.Combine(AppContext.BaseDirectory, "layouts", "default.lua");
         host.Load(File.ReadAllText(path), path);
-        Assert.Contains(host.Views, v => v.Id == "operations" && v.Feeds.Contains("nav"));
+        Assert.Contains(host.Views, v => v.Id == "operations" && v.Channels.Contains("nav"));
 
-        Assert.Empty(host.DispatchFeed(
+        Assert.Empty(host.DispatchChannel(Entries.Wrap("nav",
             """
-            {"feed":"nav","time":10,"km":[0,0,0],"alert":"red","phase":"orbiting","speedMs":120,"velocityKmS":[0,0,0],"facing":[1,0,0],
+            {"time":10,"km":[0,0,0],"alert":"red","phase":"orbiting","speedMs":120,"velocityKmS":[0,0,0],"facing":[1,0,0],
              "order":{"type":"orbit","target":"Home I-a Orbital","radiusKm":1,"speedMs":120},
              "pending":{"verb":"warpto","order":{"type":"warp","target":"Gate A","atKm":0},"expiresInS":25},
              "cas":{"engaged":false,"warnings":0},"flipAndBurn":false,"hullStress":0,"warp":null,
@@ -56,7 +56,7 @@ public sealed class Inc021ClientTests
                        {"verb":"warpto","order":{"type":"warp","target":"Home I-a Orbital","atKm":0},"agoS":95,"active":false},
                        {"verb":"hold","order":{"type":"hold"},"agoS":200,"active":false},
                        {"verb":"stop","order":{"type":"stop"},"agoS":4000,"active":false}]}
-            """));
+            """)));
 
         foreach (var view in new[] { "command", "navigation", "cartography", "operations" })
         {

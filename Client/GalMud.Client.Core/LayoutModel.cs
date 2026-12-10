@@ -16,6 +16,11 @@ public enum WindowKind
     /// lines like a list (set_items, or set_text for one line per text line), sized to its content.
     /// </summary>
     Banner,
+    /// <summary>
+    /// A log drawn from one or more channels (INC-023, ADR 006): each entry from its source channels that passes the
+    /// layout's filter becomes a line, merged in time order, keeping the newest <c>max</c>. Shown like a list.
+    /// </summary>
+    Log,
 }
 
 /// <summary>
@@ -32,7 +37,8 @@ public sealed class LayoutView
 
     public string Id { get; }
     public string Title { get; }
-    public IReadOnlyList<string> Feeds { get; internal set; } = Array.Empty<string>();
+    /// <summary>The channels the view uses (ADR 006). The client subscribes to them after LOGON.</summary>
+    public IReadOnlyList<string> Channels { get; internal set; } = Array.Empty<string>();
 }
 
 /// <summary>One point on a plot, in km on the grid plane relative to the ship; <see cref="Style"/> picks its look.</summary>
@@ -66,6 +72,8 @@ public sealed class LayoutWindow
     public IReadOnlyList<string> Items { get; private set; } = Array.Empty<string>();
     /// <summary>A list window's lines, with the object each one is about, if any (INC-011).</summary>
     public IReadOnlyList<ListItem> Entries { get; private set; } = Array.Empty<ListItem>();
+    /// <summary>A log window's source channels (INC-023); empty for other kinds.</summary>
+    public IReadOnlyList<string> Sources { get; internal set; } = Array.Empty<string>();
 
     /// <summary>Raised after the text or items change, on the thread that changed them.</summary>
     public event Action<LayoutWindow>? Changed;

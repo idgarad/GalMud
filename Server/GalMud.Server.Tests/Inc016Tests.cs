@@ -148,7 +148,8 @@ public sealed class Inc016Tests : GameTestBase
         AssertOk(ch1);
         JsonElement push;
         do push = (await client.NextFeedAsync(TimeSpan.FromSeconds(3)))!.Value;
-        while (push.GetProperty("feed").GetString() != "ch1");
+        while (push.GetProperty("channel").GetString() != "ch1");
+        push = push.GetProperty("data");
         AssertOk(await client.SendAsync("UNSUBSCRIBE CH1"));
         var radius = push.GetProperty("objects").EnumerateArray().Where(o => o.GetProperty("radiusKm").ValueKind == JsonValueKind.Number)
             .ToDictionary(o => o.GetProperty("id").GetString()!, o => (Km: o.GetProperty("km").EnumerateArray().Select(x => x.GetDouble()).ToArray(), R: o.GetProperty("radiusKm").GetDouble()));

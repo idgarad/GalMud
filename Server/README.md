@@ -92,22 +92,36 @@ Connect a WebSocket to `/ws`. Each text message is one command, and each command
 | `BOOKMARK <name> [B<deg> P<deg> R<distance>]`, `BOOKMARKS`, `UNBOOKMARK <bookmark>` | Bookmarks (INC-014): points in a system, private to the account and usable from any of its ships. `BOOKMARK` saves the ship's position, or the point at a bearing and range from it, and replies with the `bookmark` (`index`, `id` `bookmark:N`, `name`, `km`, `rangeKm`, `bearing`, `pitch`). `BOOKMARKS` lists the account's bookmarks in the current system, nearest first. A name is 1 to 32 letters, digits, `-`, `_` or `.`, starting with a letter, unique per system ignoring case; at most 100 per account. WARPTO, GOTO and ALIGN TO take a bookmark by index, id or name (a name is looked up on Channel 1 first); ORBIT, APPROACH and KEEP RANGE refuse one with `invalid_target`. |
 | `ALERT [GREEN\|YELLOW\|RED]` | `alert`. Without an argument, reports it. |
 | `COURSE` | `alert`, `order`, `pending` (`verb`, `order`, `expiresInS`), `phase`, `speedMs`, `velocityKmS`, `facing`, `cas` (`engaged`, `warnings`), `flipAndBurn`, `hullStress`, `warp` (null, or `destination`, `phase` (`aligning` or `in_transit`), `spinupLeftS`, `aligned`, `transitLeftS`), `exCharges` (`ready`, `total`, `nextReadyInS`), `orders` (the last 10 orders that took effect, newest first: `verb`, `order`, `agoS`, `active`) (INC-021). The history is saved with the ship, so a pilot who reconnects after a freeze sees it, and `agoS` counts real time, the frozen time included (INC-022). |
-| `SUBSCRIBE <feed>` | `feed`, `feeds` (all feeds this connection now receives). Starts pushes of the feed to this connection. |
-| `UNSUBSCRIBE <feed>` | `feed`, `feeds`. Stops them. |
+| `CHANNELS` | `channels`: the channels this connection may subscribe to (INC-023), each with `name`, `aliases`, `summary`, `type`, `owner`, `rateHz`, `ttlS` and `subscribed`. |
+| `SUBSCRIBE <channel>` | `channel` (its name), `channels` (all channels this connection now receives). Takes a name or a stock alias (`1` and `channel1` are `ch1`). Starts pushing the channel's entries to this connection, beginning with the newest one still held. |
+| `UNSUBSCRIBE <channel>` | `channel`, `channels`. Stops them. |
 
-**Feeds** ([ADR 005](../docs/architecture.md)) are pushed to a connection that subscribed, 5 times a second (`ch1` once a second), between replies. A push has `feed` and never `cmd`; that is how a client tells it from a reply. Replies still come one per command, in order. Subscriptions belong to the connection and end with it.
+**Channels** ([ADR 006](../docs/architecture.md), INC-023) are streams of JSON entries. A source method publishes each channel's entries at its own rate; every entry is kept in memory until its time to live runs out, and samples are written to the `channel_archive` table so events can be reconstructed later. A channel has an owner: the ship's channels belong to `ship:<id>`, and the server-only `positions` channel (Channel 0: every ship's true position and velocity, published once a second for each running system) belongs to `system:<id>`; subscribing to it gives `channel_restricted`. A connection receives the entries of the channels it subscribed to, between replies, in time order. Every subscriber of a channel gets the same entries. Clients may keep any entries they receive for as long as they like.
 
-| Feed | Each push carries |
+Every entry has the same envelope, and never `cmd`, which is how a client tells it from a reply:
+
+| Field | Meaning |
 |---|---|
-| `nav` | `time` (simulated seconds), `km` (own grid position), and the `COURSE` fields. Sent only while logged on with an active ship. |
-| `grid` | `objects`: every Channel 1 object and every passive contact within sensor range, as `LIST` and `SCAN` give them, each with `relKm` (`[x, y, z]` from the ship) and `closingMs` (positive when closing). |
-| `ch1` | Channel 1 for the whole system (INC-015): `system` (`id`, `name`) and `objects`, each with `index`, `id`, `kind`, `name` (`null` if unknown), `km` (star-centred grid position, live for ships and beacons), `parent` (the id of the body it orbits; `null` for the star, ships and beacons) and `radiusKm` (`null` for ships and beacons). The observing ship is not included; its own position is in `nav`. |
+| `channel` | The channel's name. |
+| `owner` | Who owns this instance of the channel: `ship:<id>` or `system:<id>`. |
+| `seq` | 1, 2, 3, … for each instance; a gap means entries were missed or had expired. |
+| `utc` | When the entry was published (ISO 8601, UTC). |
+| `ttlS` | How long the server keeps it in memory, in seconds. |
+| `type` | The kind of entry, naming its definition: `nav.course`, `grid.local`, `ch1.system`, `positions.truth`. |
+| `source` | The object it is about or from (the ship, for the stock channels). |
+| `data` | The channel's own fields, below. Read them tolerantly: take what you know, and treat a missing field as not available. |
+
+| Channel | Rate, TTL | `data` |
+|---|---|---|
+| `nav` | 5 a second, 10 s | `time` (simulated seconds), `km` (own grid position), and the `COURSE` fields. Published only while the ship is active. |
+| `grid` | 5 a second, 10 s | `objects`: every Channel 1 object and every passive contact within sensor range, with `id`, `source`, `kind`, `name`, `rangeKm`, `bearing`, `pitch`, `relKm` (`[x, y, z]` from the ship) and `closingMs` (positive when closing). Contacts carry the ship's `contact:<n>` references. There are no `LIST` indexes: they belong to one connection. |
+| `ch1` (aliases `1`, `channel1`) | once a second, 30 s | Channel 1 for the whole system (INC-015): `system` (`id`, `name`) and `objects`, each with `id`, `kind`, `name` (`null` if unknown), `km` (star-centred grid position, live for ships and beacons), `parent` (the id of the body it orbits; `null` for the star, ships and beacons) and `radiusKm` (`null` for ships and beacons). The observing ship is not included; its own position is in `nav`. |
 
 Each object has these fields: `index` (a short reference, stable for the session), `id`, `source` (`ch1`), `kind`, `name` (`null` if unknown), `rangeKm`, `bearing` and `pitch` (degrees, measured against the system grid).
 
-A scan contact carries presence and geometry only: `index`, `id` (an opaque `contact:<n>` reference, stable for the session, that never encodes which ship it is), `source` (`scan:passive`), `rangeKm`, `bearing` and `pitch`. It has no name, kind or hull. A scan contact is not yet linked to the same object's Channel 1 entry, so the derelict appears both as a beacon in `LIST` and as a contact in `SCAN`.
+A scan contact carries presence and geometry only: `index`, `id` (an opaque `contact:<n>` reference, kept by the observing ship so that all its consoles and channels use the same one, and that never encodes which ship it is), `source` (`scan:passive`), `rangeKm`, `bearing` and `pitch`. It has no name, kind or hull. A scan contact is not yet linked to the same object's Channel 1 entry, so the derelict appears both as a beacon in `LIST` and as a contact in `SCAN`.
 
-A target is an `index` from `LIST` or `SCAN`, an `id` the session has been shown (such as `contact:1`), or a Channel 1 name.
+A target is an `index` from `LIST` or `SCAN`, an `id` the session has been shown or the ship knows (on Channel 1, or a contact it holds, such as `contact:1` from the grid channel), or a Channel 1 name.
 
 **Orders** pass the XO, then the alert gate. At green alert an order replies `status: "pending"` with `confirm` (the three confirming commands) and `expiresInS` (60 seconds of simulated time); a new order replaces a pending one. At yellow or red it replies `status: "engaged"` at once. Both carry `order` (its `type`, `target` as the player named it, range or radius as given and `centreKm`, the `speedMs` it will fly at, and `override`) and `notes`, such as `speed_capped_at_top_speed` or `orbit_speed_limited_by_acceleration`. `COURSE` reports `cas.engaged` when collision avoidance changed the course on the last tick, and counts each time it engaged; it never says why. Planned stops brake on the positional thrusters with the nose kept forward. Only in an emergency (collision avoidance with no room left, or `EMERGENCY STOP`) does the ship flip and burn its main drive (`flipAndBurn`), and then the alert goes to yellow if it was green, and back to green when the flip ends, unless the pilot set the alert meanwhile (INC-022). Every other order brakes on the thrusters.
 
@@ -121,4 +135,4 @@ A target is an `index` from `LIST` or `SCAN`, an `id` the session has been shown
 
 The simulation runs while a player is connected to the system, and freezes when the last connection closes.
 
-An error looks like `{"cmd": "...", "ok": false, "error": {"code": "...", "message": "..."}}`. The codes are `invalid_arguments`, `name_taken`, `logon_failed`, `ship_not_available`, `not_logged_on`, `channel_restricted`, `unknown_channel`, `unknown_command`, `unknown_feed`, and for orders `warp_too_short`, `no_ex_charge`, `in_transit`, `unknown_target`, `not_permitted`, `order_refused` (the XO gives its reason), `invalid_destination` (no reason is given), `no_limit` (MIN speed or MAX distance, which have no value yet), `no_pending_order`, `no_active_order`, `ship_not_active` and `invalid_target` (a bookmark or point where only an object will do). For bookmarks they are `invalid_name`, `bookmark_exists`, `bookmark_limit` and `unknown_bookmark`.
+An error looks like `{"cmd": "...", "ok": false, "error": {"code": "...", "message": "..."}}`. The codes are `invalid_arguments`, `name_taken`, `logon_failed`, `ship_not_available`, `not_logged_on`, `channel_restricted`, `unknown_channel`, `unknown_command`, and for orders `warp_too_short`, `no_ex_charge`, `in_transit`, `unknown_target`, `not_permitted`, `order_refused` (the XO gives its reason), `invalid_destination` (no reason is given), `no_limit` (MIN speed or MAX distance, which have no value yet), `no_pending_order`, `no_active_order`, `ship_not_active` and `invalid_target` (a bookmark or point where only an object will do). For bookmarks they are `invalid_name`, `bookmark_exists`, `bookmark_limit` and `unknown_bookmark`.

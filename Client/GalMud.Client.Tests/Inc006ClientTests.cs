@@ -2,7 +2,7 @@ using GalMud.Client.Core;
 
 namespace GalMud.Client.Tests;
 
-/// <summary>INC-006 client tests that need no server (T54-T57): views, feeds and the plot window.</summary>
+/// <summary>INC-006 client tests that need no server (T54-T57): views, channels and the plot window.</summary>
 public sealed class Inc006ClientTests
 {
     private static LayoutHost Load(string script)
@@ -23,11 +23,11 @@ public sealed class Inc006ClientTests
     }
 
     [Fact]
-    public void T54_Views_HoldWindowsAndButtons_AndDeclareFeeds()
+    public void T54_Views_HoldWindowsAndButtons_AndDeclareChannels()
     {
         using var host = Load(
             """
-            view{ id = 'navigation', feeds = { 'nav', 'grid' } }
+            view{ id = 'navigation', channels = { 'nav', 'grid' } }
             window{ id = 'summary', title = 'Summary' }
             window{ id = 'plot', kind = 'plot', view = 'navigation' }
             button{ label = 'Where', command = 'WHERE' }
@@ -40,8 +40,8 @@ public sealed class Inc006ClientTests
         Assert.Equal("navigation", host.Windows.Single(w => w.Id == "plot").View);
         Assert.Equal("command", host.Buttons.Single(b => b.Label == "Where").View);
         Assert.Equal("navigation", host.Buttons.Single(b => b.Label == "Stop").View);
-        Assert.Equal(new[] { "nav", "grid" }, host.Views.Single(v => v.Id == "navigation").Feeds);
-        Assert.Equal(new[] { "nav", "grid" }, host.Feeds);
+        Assert.Equal(new[] { "nav", "grid" }, host.Views.Single(v => v.Id == "navigation").Channels);
+        Assert.Equal(new[] { "nav", "grid" }, host.Channels);
 
         foreach (var bad in new[] { "window{ id = 'w', view = 'bridge' }", "button{ label = 'b', command = 'X', view = 'bridge' }", "view{ id = 'bridge' }" })
         {
@@ -53,46 +53,46 @@ public sealed class Inc006ClientTests
     }
 
     [Fact]
-    public async Task T55_Pushes_ReachFeedHandlers_AndRepliesStayMatched()
+    public async Task T55_Pushes_ReachChannelHandlers_AndRepliesStayMatched()
     {
         await using var server = new FakeServer(command => command switch
         {
-            "WHERE" => new[] { """{"feed":"nav","n":1}""", """{"cmd":"where","ok":true}""" },
+            "WHERE" => new[] { Entries.Wrap("nav", """{"n":1}"""), """{"cmd":"where","ok":true}""" },
             _ => new[] { $$"""{"cmd":"{{command.ToLowerInvariant()}}","ok":true}""" },
         });
         var layout = Load(
             """
-            view{ id = 'navigation', feeds = { 'nav' } }
+            view{ id = 'navigation', channels = { 'nav' } }
             window{ id = 'pos', view = 'navigation' }
             window{ id = 'last' }
-            on_feed('nav', function(m) set_text('pos', 'n=' .. m.n) end)
-            on_feed('broken', function(m) error('feed handler failed') end)
+            on_channel('nav', function(e) set_text('pos', 'n=' .. e.data.n .. ' seq=' .. e.seq .. ' ' .. e.owner) end)
+            on_channel('broken', function(e) error('channel handler failed') end)
             on('*', function(r) set_text('last', r.cmd) end)
             """);
         await using var session = new ClientSession(layout);
         await session.AttachAsync(server.Connection, "fake");
 
         await session.ExecuteAsync("WHERE");
-        Assert.Equal("n=1", layout.Windows.Single(w => w.Id == "pos").Text);
+        Assert.Equal("n=1 seq=1 ship:1", layout.Windows.Single(w => w.Id == "pos").Text);
         Assert.Equal("where", layout.Windows.Single(w => w.Id == "last").Text);
 
-        await server.PushAsync("""{"feed":"nav","n":2}""");
-        await Eventually(() => layout.Windows.Single(w => w.Id == "pos").Text == "n=2", "the unasked push");
+        await server.PushAsync(Entries.Wrap("nav", """{"n":2}""", seq: 2));
+        await Eventually(() => layout.Windows.Single(w => w.Id == "pos").Text == "n=2 seq=2 ship:1", "the unasked push");
         await session.ExecuteAsync("COURSE");
         Assert.Equal("course", layout.Windows.Single(w => w.Id == "last").Text);
 
-        for (var i = 0; i < 3; i++) await server.PushAsync("""{"feed":"broken"}""");
+        for (var i = 0; i < 3; i++) await server.PushAsync(Entries.Wrap("broken", "{}"));
         await Eventually(() => session.Log.FeedCount >= 5, "all pushes");
 
         Assert.Equal(new[] { """{"cmd":"where","ok":true}""", """{"cmd":"course","ok":true}""" },
             session.Log.Entries.Where(e => e.Kind == LogKind.Received).Select(e => e.Text));
-        Assert.DoesNotContain(session.Log.Entries, e => e.Kind == LogKind.Received && e.Text.Contains("\"feed\""));
-        // A failing feed handler is reported once, not on every push.
-        Assert.Single(session.Log.Entries, e => e.Kind == LogKind.Client && e.Text.Contains("feed handler failed"));
+        Assert.DoesNotContain(session.Log.Entries, e => e.Kind == LogKind.Received && e.Text.Contains("\"channel\""));
+        // A failing channel handler is reported once, not on every push.
+        Assert.Single(session.Log.Entries, e => e.Kind == LogKind.Client && e.Text.Contains("channel handler failed"));
     }
 
     [Fact]
-    public async Task T56_SuccessfulLogon_SubscribesDeclaredFeedsOnce()
+    public async Task T56_SuccessfulLogon_SubscribesDeclaredChannelsOnce()
     {
         await using var server = new FakeServer(command => command switch
         {
@@ -102,8 +102,8 @@ public sealed class Inc006ClientTests
         });
         var layout = Load(
             """
-            view{ id = 'navigation', feeds = { 'nav', 'grid' } }
-            view{ id = 'command', feeds = { 'nav' } }
+            view{ id = 'navigation', channels = { 'nav', 'grid' } }
+            view{ id = 'command', channels = { 'nav' } }
             """);
         await using var session = new ClientSession(layout);
         await session.AttachAsync(server.Connection, "fake");

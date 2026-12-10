@@ -81,11 +81,11 @@ The setting is the **Leviathan** universe. The lore explains the mechanics. Wher
 - A player may have **several connections to their session at once**, from different devices: for example, navigation on a tablet, engineering on one monitor and tactical on a phone. Each connection is a **console**; together they act like the stations on a bridge.
 - The **reference client** is the desktop client. It also serves as the user acceptance test interface. Other clients, from any author, are expected, so the JSON protocol is the contract.
 - The reference client's look is customised with **Lua**: layouts, display windows, lists and macro buttons, plus handlers that interpret the JSON replies.
-- **Consoles subscribe to channels.** A view's layout states which feeds it uses. For example, an engineering view might subscribe only to a private ship channel and ignore Channel 1. Every console subscribed to a channel receives the same payloads; finer filtering is done by the client's Lua layouts and configuration.
+- **Consoles subscribe to channels.** A view's layout states which channels it uses. For example, an engineering view might subscribe only to a private ship channel and ignore Channel 1. Every console subscribed to a channel receives the same payloads; finer filtering is done by the client's Lua layouts and configuration.
 - **Views (named by the project lead, 2026-12-09; formerly "screens").** A view is one bridge station's display, and the unit that is granted. The reference client shows them as tabs:
   - **Command:** a high-level overview of the ship.
   - **Navigation:** piloting, and a plot of the local area around the ship.
-  - **Stellar Cartography (project lead, 2026-12-10):** territory to solar-system scale, where Navigation is local. It shows what the feeds it is given carry: Channel 1's celestial objects today, and shared sensor channels (a fleet's or wing's event sites and anomalies) later. Its look follows GalaxyGen11's Stellar Cartography, and the layout presents it in 2D or 3D. INC-015 built the system scale; territory scale waits for territories.
+  - **Stellar Cartography (project lead, 2026-12-10):** territory to solar-system scale, where Navigation is local. It shows what the channels it is given carry: Channel 1's celestial objects today, and shared sensor channels (a fleet's or wing's event sites and anomalies) later. Its look follows GalaxyGen11's Stellar Cartography, and the layout presents it in 2D or 3D. INC-015 built the system scale; territory scale waits for territories.
   - **Tactical:** weapons and targeting.
   - **Engineering:** power, heat and so on.
   - **Operations:** inventories, crew counts, supplies and so on.

@@ -30,7 +30,7 @@ public sealed class Inc015ClientTests
     {
         using var host = Load(
             """
-            view{ id = 'cartography', feeds = { 'ch1', 'nav' } }
+            view{ id = 'cartography', channels = { 'ch1', 'nav' } }
             window{ id = 'chart', kind = 'chart', view = 'cartography' }
             window{ id = 'text' }
             set_chart('chart', { projection = '2d', focus = 'body:2',
@@ -190,22 +190,22 @@ public sealed class Inc015ClientTests
         });
         await using var session = ClientSession.FromLayoutFile(path);
         await session.AttachAsync(server.Connection, "fake");
-        Assert.Equal(new[] { "ch1", "nav" }, session.Layout.Views.Single(v => v.Id == "cartography").Feeds);
+        Assert.Equal(new[] { "ch1", "nav" }, session.Layout.Views.Single(v => v.Id == "cartography").Channels);
         Assert.Contains(session.Layout.Buttons, b => b.View == "cartography" && b.Command == "BOOKMARKS");
         var chart = session.Layout.Windows.Single(w => w.Id == "chart");
         var system = session.Layout.Windows.Single(w => w.Id == "system");
         Assert.Equal(("cartography", WindowKind.Chart), (chart.View, chart.Kind));
         Assert.Equal("cartography", system.View);
 
-        await server.PushAsync("""
-            {"feed":"ch1","system":{"id":3,"name":"Home"},"objects":[
-              {"index":1,"id":"body:1","kind":"star","name":"Home","km":[0,0,0],"radiusKm":696000},
-              {"index":2,"id":"body:2","kind":"planet","name":"Home I","parent":"body:1","km":[149597870.7,0,0],"radiusKm":6371},
-              {"index":3,"id":"body:5","kind":"gate","name":"Gate A","parent":"body:2","km":[149597870.7,100000,0],"radiusKm":0.5},
-              {"index":4,"id":"body:3","kind":"moon","name":"Home I-a","parent":"body:2","km":[149982270.7,0,0],"radiusKm":1737},
-              {"index":5,"id":"beacon:1","kind":"beacon","km":[149597870.7,100010,0]}]}
-            """);
-        await server.PushAsync("""{"feed":"nav","time":1,"km":[149597870.7,100030,0],"alert":"green","order":null,"phase":"idle","speedMs":0,"facing":[1,0,0],"cas":{"engaged":false,"warnings":0},"hullStress":0,"flipAndBurn":false}""");
+        await server.PushAsync(Entries.Wrap("ch1", """
+            {"system":{"id":3,"name":"Home"},"objects":[
+              {"id":"body:1","kind":"star","name":"Home","km":[0,0,0],"radiusKm":696000},
+              {"id":"body:2","kind":"planet","name":"Home I","parent":"body:1","km":[149597870.7,0,0],"radiusKm":6371},
+              {"id":"body:5","kind":"gate","name":"Gate A","parent":"body:2","km":[149597870.7,100000,0],"radiusKm":0.5},
+              {"id":"body:3","kind":"moon","name":"Home I-a","parent":"body:2","km":[149982270.7,0,0],"radiusKm":1737},
+              {"id":"beacon:1","kind":"beacon","km":[149597870.7,100010,0]}]}
+            """));
+        await server.PushAsync(Entries.Wrap("nav", """{"time":1,"km":[149597870.7,100030,0],"alert":"green","order":null,"phase":"idle","speedMs":0,"facing":[1,0,0],"cas":{"engaged":false,"warnings":0},"hullStress":0,"flipAndBurn":false}"""));
         await session.ExecuteAsync("BOOKMARKS"); // a reply after the pushes: they have been handled
 
         var data = chart.Chart!;

@@ -118,7 +118,7 @@ await using (session)
                 Console.WriteLine(window.Text);
                 break;
             // Styled lines are marked (INC-021): "* " bold, "! " alert, "- " dim.
-            case WindowKind.List or WindowKind.Banner:
+            case WindowKind.List or WindowKind.Banner or WindowKind.Log:
                 foreach (var item in window.Entries)
                     Console.WriteLine(item.Style switch { "bold" => "* ", "alert" => "! ", "dim" => "- ", _ => "" } + item.Text);
                 break;

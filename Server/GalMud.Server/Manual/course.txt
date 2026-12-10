@@ -24,4 +24,4 @@ Reports what the helm is doing now:
                one is active now. Kept with the ship, so it is there when
                you come back.
 
-The nav feed (SUBSCRIBE NAV) pushes the same report five times a second.
+The nav channel (SUBSCRIBE NAV) publishes the same report five times a second.

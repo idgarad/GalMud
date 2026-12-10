@@ -40,7 +40,9 @@ public sealed class Inc006Tests : GameTestBase
         {
             var next = await client.NextFeedAsync(until - DateTime.UtcNow);
             if (next is not { } message) break;
-            if (message.GetProperty("feed").GetString() == feed) got.Add(message);
+            // Channel entries (ADR 006, INC-023): the envelope, then the data the tests read.
+            Assert.False(message.TryGetProperty("cmd", out _), $"a push must not carry cmd: {message}");
+            if (message.GetProperty("channel").GetString() == feed) got.Add(message.GetProperty("data"));
         }
         return got;
     }
@@ -49,7 +51,7 @@ public sealed class Inc006Tests : GameTestBase
         e.GetProperty(property).EnumerateArray().Select(x => x.GetDouble()).ToArray();
 
     [Fact]
-    public async Task T50_NavFeed_PushesLivePositionWithoutCmd()
+    public async Task T50_NavChannel_PushesLivePositionWithoutCmd()
     {
         var (client, _, _) = await MovingShipAsync();
         await using var session = client;
@@ -57,13 +59,12 @@ public sealed class Inc006Tests : GameTestBase
         var reply = await client.SendAsync("SUBSCRIBE NAV");
         AssertOk(reply);
         Assert.Equal("subscribe", reply.GetProperty("cmd").GetString());
-        Assert.Contains("nav", reply.GetProperty("feeds").EnumerateArray().Select(f => f.GetString()));
+        Assert.Contains("nav", reply.GetProperty("channels").EnumerateArray().Select(f => f.GetString()));
 
         var pushes = await CollectAsync(client, "nav", FeedWait);
         Assert.True(pushes.Count >= 5, $"only {pushes.Count} nav pushes in {FeedWait.TotalSeconds} s");
         foreach (var p in pushes)
         {
-            Assert.False(p.TryGetProperty("cmd", out _), $"a push must not carry cmd: {p}");
             Assert.Equal("red", p.GetProperty("alert").GetString());
             Assert.Equal("orbit", p.GetProperty("order").GetProperty("type").GetString());
             Assert.Equal(3, p.GetProperty("velocityKmS").GetArrayLength());
@@ -73,7 +74,7 @@ public sealed class Inc006Tests : GameTestBase
     }
 
     [Fact]
-    public async Task T51_GridFeed_ShowsLocalObjectsUnderSessionIndexes()
+    public async Task T51_GridChannel_ShowsLocalObjects_WithoutSessionIndexes()
     {
         var (client, _, beacon) = await MovingShipAsync();
         await using var session = client;
@@ -86,7 +87,9 @@ public sealed class Inc006Tests : GameTestBase
         JsonElement Beacon(JsonElement push) => push.GetProperty("objects").EnumerateArray()
             .Single(o => o.GetProperty("source").GetString() == "ch1" && o.GetProperty("kind").GetString() == "beacon");
         var first = Beacon(pushes.First());
-        Assert.Equal(beacon, first.GetProperty("index").GetInt32());
+        // Every subscriber gets the same entry (INC-023): the object's id, never this connection's LIST index.
+        Assert.False(first.TryGetProperty("index", out _));
+        Assert.StartsWith("beacon:", first.GetProperty("id").GetString());
         foreach (var field in new[] { "rangeKm", "bearing", "pitch", "closingMs" })
             Assert.True(first.TryGetProperty(field, out _), $"beacon has no {field}: {first}");
         var rel = Km(first, "relKm");
@@ -109,7 +112,7 @@ public sealed class Inc006Tests : GameTestBase
 
         var (client, _, _) = await MovingShipAsync();
         await using var session = client;
-        AssertError(await client.SendAsync("SUBSCRIBE WEAPONS"), "unknown_feed");
+        AssertError(await client.SendAsync("SUBSCRIBE WEAPONS"), "unknown_channel");
         AssertError(await client.SendAsync("SUBSCRIBE"), "invalid_arguments");
         AssertOk(await client.SendAsync("SUBSCRIBE NAV"));
         AssertOk(await client.SendAsync("SUBSCRIBE GRID"));
@@ -127,7 +130,7 @@ public sealed class Inc006Tests : GameTestBase
 
         var off = await client.SendAsync("UNSUBSCRIBE NAV");
         AssertOk(off);
-        Assert.Equal(new[] { "grid" }, off.GetProperty("feeds").EnumerateArray().Select(f => f.GetString()));
+        Assert.Equal(new[] { "grid" }, off.GetProperty("channels").EnumerateArray().Select(f => f.GetString()));
         AssertOk(await client.SendAsync("UNSUBSCRIBE GRID"));
         await Task.Delay(400); // let pushes already in flight arrive
         client.DrainFeeds();
@@ -148,7 +151,7 @@ public sealed class Inc006Tests : GameTestBase
     }
 
     [Fact]
-    public async Task T58_DefaultLayout_ShowsViewsLiveFromFeeds()
+    public async Task T58_DefaultLayout_ShowsViewsLiveFromChannels()
     {
         var layoutPath = Path.Combine(AppContext.BaseDirectory, "layouts", "default.lua");
         await using var session = ClientSession.FromLayoutFile(layoutPath);
@@ -157,7 +160,7 @@ public sealed class Inc006Tests : GameTestBase
 
         Assert.Equal("navigation", Window("plot").View);
         Assert.Equal("command", Window("overview").View);
-        Assert.Equal(new[] { "nav", "grid", "ch1" }, session.Layout.Feeds);
+        Assert.Equal(new[] { "nav", "grid", "ch1" }, session.Layout.Channels);
 
         var name = NewName();
         await session.ExecuteAsync($"REGISTER {name} {Password}");
@@ -191,7 +194,7 @@ public sealed class Inc006Tests : GameTestBase
         var plot = Window("plot").Plot!;
         Assert.Equal(100, plot.RangeKm);
         Assert.Contains(plot.Points, p => p.Style == "self" && p.X == 0 && p.Y == 0);
-        Assert.Contains(plot.Points, p => p.Style == "beacon" && p.Label == beacon);
+        Assert.Contains(plot.Points, p => p.Style == "beacon" && p.Label == Window("channel1").Entries.Single(e => e.ObjectKind == "beacon").ObjectId); // channels carry ids, not LIST indexes
         Assert.True(session.Log.FeedCount >= 10, $"only {session.Log.FeedCount} feed messages");
         Assert.DoesNotContain(session.Log.Entries, e => e.Kind == LogKind.Client && e.Text.StartsWith("Layout error"));
     }
