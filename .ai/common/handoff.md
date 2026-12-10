@@ -1,6 +1,6 @@
 # Handoff
 
-Updated: 2026-12-09 (claude, after INC-013)
+Updated: 2026-12-09 (claude, after INC-014)
 
 ## State
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
@@ -20,6 +20,7 @@ Updated: 2026-12-09 (claude, after INC-013)
 - INC-011 (right-click menus on list objects, declared in the layout's Lua with `menu{}` and `{id}`; zero distances; `ORBIT ATDISTANCE` / `AT` / `ATSPEED`) is VERIFIED and awaits acceptance. To test a menu headless: `.\launchclient.ps1 -Environment Test -As TestUser1 -Cli LIST, --pick, 'channel1:<line>:Warp to > 0 m'` (line numbers follow LIST's order; check them first). The desktop context menu has not been tried by hand.
 - INC-012 (MIN distance = 0; MAX speed resolved when the order is given (`speed_max`); MIN speed and MAX distance give `no_limit` until gravity or lock/weapon ranges supply them) is VERIFIED and awaits acceptance. When the lead's Development server is running, it holds the Debug output: build and test with `-c Release` then.
 - INC-013 (clean shutdown: on stop, each session gets close 1001 "Server shutting down.", a 2 s grace, then its system is released and saved; the client reports the close at once) is VERIFIED and awaits acceptance. Candidates from it: a graceful `launchserver.ps1 -Stop` (today it kills the process); slow orbit entry when the ship comes in fast (about 7 minutes to settle from 100 m/s inbound, see INC-012's Result).
+- INC-014 (bookmarks per account and system: BOOKMARK [B P R], BOOKMARKS, UNBOOKMARK; WARPTO by bookmark, grid or bearing; ALIGN TO, which lines up without spinning up) is VERIFIED and awaits acceptance. Schema 6 adds `bookmarks`. A bookmark is a `TargetKind.Point` target with no safe radius. ORBIT, APPROACH and KEEP RANGE refuse points (`invalid_target`). The default layout has a Bookmarks list in the Navigation view; its menu pick is `--pick 'bookmarks:<line>:Warp to > Default'` after BOOKMARKS in the same `-Cli` call. A new order while a warp is aligning cancels it, so wait for `arrived` before sending another. Observed, not changed: `aligned` judges only the nose, so sideways speed from an earlier orbit can remain. The next navigation-parity candidate is docking (top of docs/work.md).
 - The lead's lore for FTL now lives in GalaxyGen11 docs (calibration.md, exotic-matter.md, coupling-system.md), which supersede the older CX-013 numbers.
 - Open piloting question, with today's behaviour kept until decided: should yellow alert drop back to green after a flip and burn (today it stays)? Candidate: an Emergency stop button in the default layout.
 - Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), views and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.

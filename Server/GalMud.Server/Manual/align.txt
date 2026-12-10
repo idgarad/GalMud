@@ -1,0 +1,39 @@
+NAME: ALIGN TO
+SUMMARY: Point the ship at a target and gain speed toward it, ready to warp.
+USAGE: ALIGN TO <target> | ALIGN TO <x> <y> <z> | ALIGN TO B<deg> P<deg> R<distance>
+SEE ALSO: WARPTO, BOOKMARK, SPEED, COURSE
+---
+Turns the ship's nose onto the line toward a target and accelerates along
+it, at the order's speed (top speed unless you give SPEED). The line is
+fixed when the order takes effect; the ship keeps flying along it until you
+give another order. Collision avoidance still steers around anything in the
+way.
+
+The target can be an object, a bookmark, grid coordinates in km, or a
+bearing, pitch and range from the ship.
+
+COURSE shows the phase:
+
+  aligning    Turning onto the line.
+  aligned     The nose is within 5 degrees of the line, as WARPTO needs to
+              enter H-Space.
+
+ALIGN TO does not heat the exotic matter (EX) or use a charge. A WARPTO
+afterwards still spins up first (10 s on the tutorial hull), but needs no
+turn, and enters H-Space with the speed you have built up, which shortens
+the trip.
+
+Like every order, at green alert it waits for ENGAGE.
+
+Examples:
+  ALIGN TO 4
+  ALIGN TO 'Gate A'
+  ALIGN TO home
+  ALIGN TO B180 P0 R1000km
+
+Errors:
+  invalid_arguments    Usage as above.
+  unknown_target       No such target in this system.
+  invalid_destination  Nothing to align to: the target is where you are.
+  no_limit             MAX distance: there is no maximum yet.
+  in_transit           The ship is in H-Space.

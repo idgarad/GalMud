@@ -16,6 +16,60 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - **First slice, for testing** (lead, 2026-12-09): right-clicking an object in a list (e.g. the derelict) offers ORBIT, APPROACH, KEEP RANGE, GOTO, WARPTO and so on, with nested choices such as WARPTO → 0m. The menus are defined in the client's Lua layout and send ordinary commands.
   - **Notes for that slice:** a menu command should use the object's stable `id` (e.g. `beacon:1`), not its LIST index, because indexes change as the ship moves. `0m` is refused today, since distances must be positive. Allowing zero would mean stopping right at the safe radius (EVE's "warp to 0"); that needs the lead's decision.
 
+## INC-014 · Bookmarks, more warp targets and ALIGN TO
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("Lets push forward now", then choosing "Bookmarks and ALIGN": navigation parity candidate 2). The lead's design answers:
+- Ownership: "Per account": private, saved in the database, tied to its system, usable from any of the player's ships. Sharing comes later.
+- Creating: "Here, or a bearing/range": `BOOKMARK <name>` saves the ship's position; `BOOKMARK <name> B<deg> P<deg> R<distance>` saves a point at that bearing and range from the ship.
+- ALIGN: "Align only, no spin-up": ALIGN TO turns the ship and accelerates it along the line. The spin-up still happens at WARPTO.
+
+**Result (2026-12-09)**
+- **What was built:**
+  - Data: schema 6, a `bookmarks` table, with names unique per account, system and lower-cased name. `BookmarkStore` scopes every query to one account and checks the 100 limit in the insert itself.
+  - Targets: `TargetKind.Point` with `TargetRef.PointKm`, for a bookmark or coordinates. A point has no safe radius, so the default standoff is the point itself and `AT`/`R` measure from it. `GotoOrder.OffPoint` keeps `safe_radius_added` off GOTO R on a bookmark.
+  - Orders: `AlignOrder`, with its line fixed in `Engage`. The engine forces the nose down the line as an aligning warp does, with no spin-up. Its phase is `aligning`, then `aligned` within 5°. The order is saved as `align`.
+  - Commands: BOOKMARK, BOOKMARKS, UNBOOKMARK, ALIGN TO, and WARPTO by grid and by bearing. Bookmarks resolve by index, `bookmark:N` or name, with Channel 1 checked first. ORBIT, APPROACH and KEEP RANGE refuse a point with `invalid_target`. An engaged ALIGN TO reply shows the line's bearing and pitch.
+  - Client: the default layout's Bookmarks list in the Navigation view, with a Bookmarks button and its own menu (Warp to, Go to, Align to, Delete). The object menu gains Align to. The object menu now lists object kinds instead of `"*"`, so that bookmarks do not get orders that refuse them.
+  - Docs: MAN `bookmark` (also BOOKMARKS, UNBOOKMARK) and `align`; MAN warpto, goto, orbit, approach, keep-range and list; the server and client READMEs.
+- **Tests:**
+  - New: T84 to T87.
+  - Changed: T78's object menu gains Align to.
+  - Mutation checks (each file restored afterwards):
+    - Giving points a safe radius made T84, T85 and T86 fail.
+    - Dropping the account filter from the bookmark lookups made T85 fail.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc014" --results-directory Reports`: **client 29 of 29 and server 100 of 100 passed.** Results files: `Reports/inc014_net8.0_20261209201751.trx` and `…201856.trx` (local, git-ignored).
+- **Real-host run** (Test environment, galmud-cli as TestUser1; the ship was orbiting `beacon:1` at 76 m/s beforehand):
+  1. `BOOKMARK start` and `BOOKMARK out B90 P0 R2000km` were saved 2,000 km apart. BOOKMARKS listed both.
+  2. `ALIGN TO out` engaged with bearing 90. After 40 s: phase `aligned`, nose on +y, 175.7 m/s, 3 of 3 EX charges, 0 collision-avoidance warnings.
+  3. `WARPTO out` spun up for the full 10 s, judging by the charge's cooldown, then jumped and arrived at rest. BOOKMARKS then gave `out` at 0 m.
+  4. The Bookmarks list's menu, `--pick 'bookmarks:2:Warp to > Default'`, sent `WARPTO bookmark:1` and arrived on `start` (0 m).
+  5. `ALIGN TO beacon:1` engaged; `ORBIT out AT 1km` gave `invalid_target`.
+  6. The agent first sent an ALIGN TO straight after a WARPTO, which replaced the warp, as any new order does while aligning. The warp was rerun on its own.
+- **Observed, not changed:** `aligned` judges only the nose, as warp entry does. Coming from an orbit, about 60 m/s of sideways velocity was still left after 40 s aligned. It does no harm to the warp, since only speed along the line counts at entry, but a pilot reading "aligned" might expect it gone.
+- **Limitations:** the desktop client's Bookmarks window and right-click menus were not tried by hand. Their layout is tested in T87 and through galmud-cli.
+
+**Acceptance criteria**
+1. **BOOKMARK.** `BOOKMARK <name>` saves the ship's position in its system for the account. `BOOKMARK <name> B<deg> P<deg> R<distance>` saves the point at that bearing, pitch and range from the ship. The reply gives the bookmark's id (`bookmark:N`), name and grid position.
+   - A name is 1 to 32 characters: letters, digits, `-`, `_` and `.`, starting with a letter (so it is never an index or an id). Names are unique per account and system, case ignored (`bookmark_exists`). An account has at most 100 bookmarks (`bookmark_limit`) (JUDGMENT: bounds storage; can be raised).
+2. **BOOKMARKS** lists the account's bookmarks in the current system, nearest first, with index, id, name, grid position, range, bearing and pitch. Indexes work in later commands, as LIST's do. Another account's bookmarks are never listed or usable. **UNBOOKMARK <bookmark>** deletes one (by index, id or name).
+3. **Using a bookmark.** WARPTO, GOTO and ALIGN TO accept a bookmark by index, id or name. A name is looked up on Channel 1 first, then among bookmarks (JUDGMENT); the id always works. A bookmark has no safe radius: WARPTO and GOTO stop on it unless AT or R gives a range from it. ORBIT, APPROACH and KEEP RANGE refuse a bookmark (`invalid_target`).
+4. **WARPTO grid coordinates or a bearing.** `WARPTO <x> <y> <z>` (grid km) and `WARPTO B<deg> P<deg> R<distance>` warp to that point. The usual warp rules apply: 150 km minimum, a point not inside a body, a ready EX charge.
+5. **ALIGN TO <target>** (an object, a bookmark, `<x> <y> <z>` or `B<deg> P<deg> R<distance>`): the ship turns its nose to the line toward the target, fixed when the order takes effect, and accelerates along it at the order speed (SPEED applies). Phase `aligning`, then `aligned` once the nose is within 5° of the line (what WARPTO needs to enter). No EX is spun up and no charge used. A later WARPTO to the same target spins up as usual but needs no turn.
+6. **Client.** The default layout has a Bookmarks list (Warp to, Go to, Align to, Delete) and adds Align to to the object menus. MAN pages, the server README and the usage text describe the new commands.
+
+**Excluded.** Sharing bookmarks (corporation or fleet folders), bookmarks in other systems as route targets, renaming, notes on a bookmark, ALIGN TO with a spin-up.
+
+**Stop condition.** All tests pass, a bookmark warp and an ALIGN TO behave on the Test server, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T84 | 5 | Engine: ALIGN TO a point behind the ship, then WARPTO it | Turns to `aligned` and gains speed along the line; no charge used, no transit. The WARPTO still spins up for the hull's full spin-up, then enters |
+| T85 | 1–3 | Server: BOOKMARK here and by bearing; BOOKMARKS; duplicates, bad names; another account; UNBOOKMARK; WARPTO, GOTO and ALIGN TO a bookmark; ORBIT a bookmark | As in the criteria; WARPTO a bookmark drops out on it |
+| T86 | 4–5 | Server: WARPTO by grid and by bearing, too-short warps, ALIGN TO forms | Arrival points as given; `warp_too_short` under 150 km; ALIGN TO engages with `aligning` |
+| T87 | 6 | Client: default layout | The Bookmarks list shows BOOKMARKS; its menu sends `WARPTO bookmark:N`; the object menu's Align to sends `ALIGN TO <id>` |
+
 ## INC-013 · Clean shutdown: evict sessions when the server stops
 
 **Status:** VERIFIED, awaiting acceptance. Requested by the project lead on 2026-12-09 (a defect seen on the Test server): "the server doesn't want to die if there is a client connected. The server should cleanly evict player sessions if it is shutting down. We should correct that now to make sure we have clean shutdowns."

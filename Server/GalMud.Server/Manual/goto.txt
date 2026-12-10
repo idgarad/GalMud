@@ -1,14 +1,16 @@
 NAME: GOTO
 SUMMARY: Order the ship to fly to a point and stay there.
 USAGE: GOTO <target> [R <distance>] | GOTO B<deg> P<deg> R<distance> | GOTO <x> <y> <z>
-SEE ALSO: WARPTO, HOLD, APPROACH, ENGAGE
+SEE ALSO: WARPTO, BOOKMARK, HOLD, APPROACH, ENGAGE
 ---
 Flies to a point in normal space and holds there. The point is fixed when you
 give the order, so a moving target is not followed (use APPROACH for that).
 Three ways to give the point:
 
   GOTO <target> [R <dist>]  Off a target, on your side of it: R beyond its
-                            safe radius, or 1 km beyond it without R.
+                            safe radius, or 1 km beyond it without R. On a
+                            bookmark (see BOOKMARK), right on it, or R short
+                            of it.
   GOTO B<deg> P<deg> R<dist>
                             At a bearing, pitch and range from where you are
                             now, against the system grid. Pitch -90 to 90.

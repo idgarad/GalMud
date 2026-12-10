@@ -1,0 +1,42 @@
+NAME: BOOKMARK
+ALSO: BOOKMARKS, UNBOOKMARK
+SUMMARY: Save a place in this system, list your saved places, or delete one.
+USAGE: BOOKMARK <name> [B<deg> P<deg> R<distance>] | BOOKMARKS | UNBOOKMARK <bookmark>
+SEE ALSO: WARPTO, ALIGN TO, GOTO, LIST
+---
+A bookmark is a point in this system that you can come back to. It belongs to
+your account, not your ship: any of your ships can use it, and nobody else
+can see it.
+
+  BOOKMARK <name>           Save where your ship is now.
+  BOOKMARK <name> B<deg> P<deg> R<dist>
+                            Save the point at that bearing, pitch and range
+                            from your ship, against the system grid. Pitch
+                            -90 to 90.
+  BOOKMARKS                 List your bookmarks in this system, nearest
+                            first, with range, bearing and pitch.
+  UNBOOKMARK <bookmark>     Delete one.
+
+A name is 1 to 32 letters, digits, '-', '_' or '.', and starts with a
+letter. Names are unique in each system, ignoring case. You can keep up to
+100 bookmarks.
+
+Each bookmark has an id, bookmark:N, and an index like LIST's. Use either,
+or its name, with WARPTO, GOTO and ALIGN TO. A name is looked up on Channel 1
+first, so if an object has the same name, use the id. A bookmark has no size,
+so a warp or GOTO stops right on it; AT or R measures from the point itself.
+
+Examples:
+  BOOKMARK home
+  BOOKMARK ahead B090 P0 R500km
+  BOOKMARKS
+  WARPTO home
+  UNBOOKMARK bookmark:3
+
+Errors:
+  invalid_arguments    Usage as above.
+  invalid_name         The name breaks the rules above.
+  bookmark_exists      You already have a bookmark with that name here.
+  bookmark_limit       You have 100 bookmarks; delete one first.
+  unknown_bookmark     No such bookmark (UNBOOKMARK).
+  no_limit             MAX distance: there is no maximum yet.

@@ -20,4 +20,5 @@ Example:
   KEEP RANGE 2 8m
 
 Errors:
-  unknown_target, invalid_destination, no_limit, in_transit: see ORBIT.
+  unknown_target, invalid_target, invalid_destination, no_limit, in_transit:
+                       see ORBIT.

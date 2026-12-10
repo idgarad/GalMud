@@ -23,4 +23,5 @@ Example:
   APPROACH contact:1 WITHIN 200m
 
 Errors:
-  unknown_target, invalid_destination, no_limit, in_transit: see ORBIT.
+  unknown_target, invalid_target, invalid_destination, no_limit, in_transit:
+                       see ORBIT.

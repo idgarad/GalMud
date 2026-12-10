@@ -4,13 +4,15 @@ using GalMud.Server.World;
 
 namespace GalMud.Server.Simulation;
 
-public enum TargetKind { Body, Ship }
+/// <summary>What a target is. A <see cref="Point"/> is a fixed place with no size: a bookmark or coordinates (INC-014).</summary>
+public enum TargetKind { Body, Ship, Point }
 
 /// <summary>
 /// What an order is about. <see cref="Label"/> is the reference the player used (an index or a name) and is
-/// what reports show; <see cref="Id"/> is the server's own reference and never leaves the server.
+/// what reports show; <see cref="Id"/> is the server's own reference and never leaves the server. A point target
+/// carries its position in <see cref="PointKm"/>; its <see cref="Id"/> is the bookmark's, or 0 for coordinates.
 /// </summary>
-public sealed record TargetRef(TargetKind Kind, long Id, string Label);
+public sealed record TargetRef(TargetKind Kind, long Id, string Label, Vec3? PointKm = null);
 
 /// <summary>
 /// A navigation order (CX-017: navigation is by order, not by hand). Speeds are as ordered, in m/s; null means
@@ -24,6 +26,7 @@ public sealed record TargetRef(TargetKind Kind, long Id, string Label);
 [JsonDerivedType(typeof(KeepRangeOrder), "keep_range")]
 [JsonDerivedType(typeof(OrbitOrder), "orbit")]
 [JsonDerivedType(typeof(WarpOrder), "warp")]
+[JsonDerivedType(typeof(AlignOrder), "align")]
 public abstract record NavOrder
 {
     public double? SpeedMs { get; init; }
@@ -64,6 +67,7 @@ public abstract record NavOrder
             "keep_range" or "approach" => typeof(KeepRangeOrder),
             "orbit" => typeof(OrbitOrder),
             "warp" => typeof(WarpOrder),
+            "align" => typeof(AlignOrder),
             var other => throw new JsonException($"Unknown navigation order type '{other}'."),
         };
         return (NavOrder?)doc.RootElement.Deserialize(type, Json);
@@ -90,6 +94,8 @@ public sealed record HoldOrder(Vec3? Anchor) : NavOrder
 public sealed record GotoOrder(Vec3 Point, string Destination) : NavOrder
 {
     protected override string ReportName => "goto";
+    /// <summary>The destination is off a point target (a bookmark), which has no safe radius (INC-014).</summary>
+    public bool OffPoint { get; init; }
 }
 
 /// <summary>APPROACH / KEEP RANGE: close to <see cref="RangeKm"/> from the target and stay at that range.</summary>
@@ -121,6 +127,16 @@ public sealed record WarpOrder(TargetRef Target, Vec3 Point, double? AtKm) : Nav
 {
     protected override string ReportName => "warp";
     public WarpProgress? Progress { get; init; }
+}
+
+/// <summary>
+/// ALIGN TO (INC-014): point the nose down the line to <see cref="Target"/> and gain speed along it, ready for a
+/// WARPTO. No EX is spun up. <see cref="Direction"/>, the line, is fixed when the order takes effect.
+/// </summary>
+public sealed record AlignOrder(TargetRef Target) : NavOrder
+{
+    protected override string ReportName => "align";
+    public Vec3? Direction { get; init; }
 }
 
 /// <summary>The moving state of a warp. Mutated by the engine each tick.</summary>

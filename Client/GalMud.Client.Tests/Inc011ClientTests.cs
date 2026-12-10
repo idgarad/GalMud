@@ -92,7 +92,7 @@ public sealed class Inc011ClientTests
         // Right-click the derelict (line 2 of Channel 1): Warp to > 0 m.
         var channel1 = session.Layout.Windows.Single(w => w.Id == "channel1");
         var menu = session.Layout.MenuFor(channel1.Entries[1]);
-        Assert.Equal(new[] { "Orbit", "Approach", "Keep range", "Go to", "Warp to" }, menu.Select(e => e.Label));
+        Assert.Equal(new[] { "Orbit", "Approach", "Keep range", "Go to", "Warp to", "Align to" }, menu.Select(e => e.Label));
         var warp = menu.Single(e => e.Label == "Warp to");
         Assert.Equal("WARPTO beacon:1", warp.Items[0].Command); // Default
         await session.ChooseAsync(warp.Items.Single(e => e.Label == "0 m"));

@@ -79,6 +79,7 @@ public sealed class SystemState
     public Vec3? PositionOf(TargetRef target) => target.Kind switch
     {
         TargetKind.Ship => Ships.TryGetValue(target.Id, out var s) ? s.PositionKm : null,
+        TargetKind.Point => target.PointKm,
         _ => Bodies.FirstOrDefault(b => b.Id == target.Id)?.PositionKm,
     };
 
@@ -89,6 +90,7 @@ public sealed class SystemState
     public double RadiusOf(TargetRef target) => target.Kind switch
     {
         TargetKind.Ship => Ships.TryGetValue(target.Id, out var s) ? s.Hull.CollisionRadiusKm : 0,
+        TargetKind.Point => 0,
         _ => Bodies.FirstOrDefault(b => b.Id == target.Id)?.RadiusKm ?? 0,
     };
 }

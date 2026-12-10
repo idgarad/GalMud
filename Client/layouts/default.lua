@@ -43,11 +43,13 @@ button{ label = "Manual", command = "MAN" }
 window{ id = "plot",   title = "Local grid (top-down, grid axes)", kind = "plot", view = "navigation" }
 window{ id = "grid",   title = "Grid objects",                     kind = "list", view = "navigation" }
 window{ id = "course", title = "Course",                           kind = "text", view = "navigation" }
+window{ id = "bookmarks", title = "Bookmarks",                     kind = "list", view = "navigation" }
 
 button{ label = "Course",   command = "COURSE",   view = "navigation" }
 button{ label = "Hold",     command = "HOLD",     view = "navigation" }
 button{ label = "All stop", command = "ALL STOP", view = "navigation" }
 button{ label = "Engage",   command = "ENGAGE",   view = "navigation" }
+button{ label = "Bookmarks", command = "BOOKMARKS", view = "navigation" }
 
 -- Formatting -----------------------------------------------------------------------------------------
 
@@ -147,7 +149,10 @@ for _, v in ipairs({ 50, 100, 200, 300 }) do
   orbit_speeds[#orbit_speeds + 1] = { label = v .. " m/s", command = "ORBIT {id} ATSPEED " .. v }
 end
 
-menu{ kind = "*", items = {
+-- Objects only: bookmarks have their own menu below, since ORBIT, APPROACH and KEEP RANGE refuse them.
+local OBJECT_KINDS = { "star", "planet", "moon", "station", "gate", "ship", "beacon", "contact" }
+
+menu{ kind = OBJECT_KINDS, items = {
   { label = "Orbit", items = {
     { label = "At distance", items = orbit_distances },
     { label = "At speed", items = orbit_speeds },
@@ -156,15 +161,61 @@ menu{ kind = "*", items = {
   { label = "Keep range", items = distances("KEEP RANGE {id} %s", { "0 m", "8 m", "100 m", "1 km", "10 km", "50 km" }) },
   { label = "Go to", items = with_default("GOTO {id}", distances("GOTO {id} R %s", { "0 m", "1 km", "10 km" })) },
   { label = "Warp to", items = with_default("WARPTO {id}", distances("WARPTO {id} AT %s", { "0 m", "10 km", "50 km", "100 km" })) },
+  { label = "Align to", command = "ALIGN TO {id}" },
+} }
+
+-- Bookmarks (INC-014): a bookmark has no size, so Default is right on it and a distance is short of it.
+menu{ kind = "bookmark", items = {
+  { label = "Warp to", items = with_default("WARPTO {id}", distances("WARPTO {id} AT %s", { "10 km", "50 km", "100 km" })) },
+  { label = "Go to", items = with_default("GOTO {id}", distances("GOTO {id} R %s", { "1 km", "10 km" })) },
+  { label = "Align to", command = "ALIGN TO {id}" },
+  { label = "Delete", command = "UNBOOKMARK {id}" },
 } }
 
 -- Replies --------------------------------------------------------------------------------------------
+
+-- The account's bookmarks in this system, as last listed (INC-014).
+local bookmarks = {}
 
 on("logon", function(r)
   if not r.ok then return end
   set_text("ship", string.format("%s  (%s hull, id %d)", r.ship.name or "(unnamed)", r.ship.hull, r.ship.id))
   set_items("channel1", {})
   set_items("contacts", {})
+  bookmarks = {}
+  set_items("bookmarks", {})
+end)
+
+-- Bookmarks: BOOKMARKS fills the window; BOOKMARK and UNBOOKMARK keep it up to date until the next one.
+-- Ranges are as of each reply.
+local function show_bookmarks()
+  local lines = {}
+  for _, b in ipairs(bookmarks) do
+    lines[#lines + 1] = { id = b.id, kind = "bookmark", text = string.format("%2d  %-20s %14s  %s",
+      b.index, b.name, range(b.rangeKm), heading(b)) }
+  end
+  if #lines == 0 then lines[1] = "No bookmarks in this system. BOOKMARK <name> saves where you are." end
+  set_items("bookmarks", lines)
+end
+
+on("bookmarks", function(r)
+  if not r.ok then return end
+  bookmarks = r.bookmarks
+  show_bookmarks()
+end)
+
+on("bookmark", function(r)
+  if not r.ok then return end
+  bookmarks[#bookmarks + 1] = r.bookmark
+  show_bookmarks()
+end)
+
+on("unbookmark", function(r)
+  if not r.ok then return end
+  for i, b in ipairs(bookmarks) do
+    if b.id == r.id then table.remove(bookmarks, i) break end
+  end
+  show_bookmarks()
 end)
 
 on("where", function(r)

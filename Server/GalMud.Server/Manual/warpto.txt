@@ -1,10 +1,17 @@
 NAME: WARPTO
-SUMMARY: Warp (H-Space transit) to an object, dropping out near it.
-USAGE: WARPTO <target> [AT <distance>]
-SEE ALSO: GOTO, COURSE, ALERT, LIST
+SUMMARY: Warp (H-Space transit) to an object or a point, dropping out near it.
+USAGE: WARPTO <target> [AT <distance>] | WARPTO <x> <y> <z> | WARPTO B<deg> P<deg> R<distance>
+SEE ALSO: ALIGN TO, BOOKMARK, GOTO, COURSE, ALERT, LIST
 ---
-Jumps through H-Space to an object anywhere in the system. Space is
-compressed there about 12.5 million times, so long trips become short ones.
+Jumps through H-Space to anywhere in the system. Space is compressed there
+about 12.5 million times, so long trips become short ones. The destination:
+
+  WARPTO <target> [AT <dist>]
+                            An object or a bookmark (see BOOKMARK).
+  WARPTO <x> <y> <z>        Grid coordinates, in km.
+  WARPTO B<deg> P<deg> R<dist>
+                            A bearing, pitch and range from where you are,
+                            against the system grid. Pitch -90 to 90.
 
 The warp has three phases. COURSE and the Navigation view show each:
 
@@ -19,7 +26,9 @@ The warp has three phases. COURSE and the Navigation view show each:
               fraction of a second at full speed.
   arrived     The ship drops out at rest 1 km beyond the object's safe
               radius, or <distance> beyond it with AT, on the side facing
-              where you started. It then keeps station there.
+              where you started. A bookmark or a point has no size: the
+              ship drops out on it, or <distance> short of it with AT. It
+              then keeps station there.
 
 While in transit the ship is outside normal space: nothing can see it on a
 scan and collision avoidance ignores it, and it cannot take new orders until
@@ -33,21 +42,26 @@ Ranges are measured from the target's safe radius: its size, your hull's
 size and collision avoidance's margin. The nav computer adds that radius to
 your distance and says so ("Adding safe radius of destination object..."),
 so any range you give is clear of the target; 0 means right at the safe
-radius. A distance takes a unit: 8m, 1.5km, 2au; a bare number is km.
+radius. Bookmarks and points have no safe radius. A distance takes a unit: 8m, 1.5km, 2au; a bare number is km.
 MIN is the same as 0. MAX is not available for distances yet (no_limit).
 Arrival is judged to the metre.
 
 Warps shorter than 150 km are refused: fly there with GOTO or APPROACH.
+A point inside an object is refused (invalid_destination). ALIGN TO turns
+and builds speed toward a target first, so the warp needs no turn.
 Like every order, at green alert it waits for ENGAGE.
 
 Examples:
   WARPTO 4
   WARPTO 'Gate A'
   WARPTO 4 AT 50
+  WARPTO home
+  WARPTO 150000000 0 0
+  WARPTO B090 P0 R2000km
 
 Errors:
   invalid_arguments    Usage as above.
-  unknown_target       No such target in this system.
+  unknown_target       No such target or bookmark in this system.
   invalid_destination  The drop-out point is not valid (no reason given).
   warp_too_short       Under 150 km away.
   no_ex_charge         No cool EX charge is ready; readyInS says when one is.

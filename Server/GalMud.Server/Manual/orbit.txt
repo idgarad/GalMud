@@ -44,6 +44,8 @@ Example:
 Errors:
   invalid_arguments    Usage as above.
   unknown_target       No such target in this system.
+  invalid_target       A bookmark or point: only WARPTO, GOTO and ALIGN TO
+                       take one.
   invalid_destination  The destination is not valid (no reason given).
   no_limit             MIN speed or MAX distance: no such limit exists yet.
   in_transit           The ship is in H-Space.

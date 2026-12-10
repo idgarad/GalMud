@@ -87,7 +87,7 @@ public static class NavEngine
                         $"Too close to warp: the arrival point is under {MinWarpKm:0} km away. Fly there instead.");
                 if (ReadyCharges(sys, ship) == 0 && NextChargeInS(sys, ship) is { } wait)
                     return PlanResult.Refused("no_ex_charge", $"No cool EX charge is ready. The next is ready in {Math.Ceiling(wait):0} s.", wait);
-                if (w.AtKm is not null) notes.Add("safe_radius_added");
+                if (w.AtKm is not null && w.Target.Kind != TargetKind.Point) notes.Add("safe_radius_added");
                 SpeedNotes(ship, w, notes);
                 return new PlanResult(true, notes);
             }
@@ -95,7 +95,7 @@ public static class NavEngine
             case ReplaceOrder r:
                 if (!Valid(sys, ship, r.Order)) return PlanResult.Invalid;
                 if (r.Order is OrbitOrder { RadiusFromSpeed: true }) notes.Add("orbit_radius_from_speed");
-                else if (r.Order.GivenKm is not null) notes.Add("safe_radius_added");
+                else if (r.Order.GivenKm is not null && r.Order is not GotoOrder { OffPoint: true }) notes.Add("safe_radius_added");
                 if (r.Order.SpeedMax) notes.Add("speed_max");
                 SpeedNotes(ship, r.Order, notes);
                 return new PlanResult(true, notes);
@@ -122,6 +122,9 @@ public static class NavEngine
                 (g.Point - b.PositionKm).Length >= b.RadiusKm + ship.Hull.CollisionRadiusKm + CasMarginKm),
             KeepRangeOrder k => TargetUsable(sys, ship, k.Target, k.RangeKm),
             OrbitOrder o => TargetUsable(sys, ship, o.Target, o.RadiusKm),
+            // Aligning on a line needs somewhere to point: a target other than the ship, not where the ship is.
+            AlignOrder al => !(al.Target.Kind == TargetKind.Ship && al.Target.Id == ship.Id)
+                && sys.PositionOf(al.Target) is { } p && (p - ship.PositionKm).Length >= ArriveToleranceKm,
             WarpOrder w => TargetUsable(sys, ship, w.Target, WarpRangeKm(sys, ship, w.Target, w.AtKm))
                 && sys.Bodies.All(b => (w.Point - b.PositionKm).Length >= b.RadiusKm + ship.Hull.CollisionRadiusKm + CasMarginKm),
             _ => false,
@@ -132,7 +135,7 @@ public static class NavEngine
     {
         if (target.Kind == TargetKind.Ship && target.Id == ship.Id) return false;
         if (sys.PositionOf(target) is null) return false;
-        return rangeKm >= sys.RadiusOf(target) + ship.Hull.CollisionRadiusKm + CasMarginKm;
+        return rangeKm >= SafeRadiusKm(sys, ship, target);
     }
 
     private static void SpeedNotes(ShipState ship, NavOrder order, List<string> notes)
@@ -168,10 +171,11 @@ public static class NavEngine
 
     /// <summary>
     /// A target's safe radius: the distance between centres collision avoidance keeps (its radius, the ship's
-    /// collision radius and the margin). Every range a player gives is measured beyond it (INC-010).
+    /// collision radius and the margin). Every range a player gives is measured beyond it (INC-010). A point target
+    /// (a bookmark or coordinates, INC-014) has none: ranges are from the point itself.
     /// </summary>
     public static double SafeRadiusKm(SystemState sys, ShipState ship, TargetRef target) =>
-        sys.RadiusOf(target) + ship.Hull.CollisionRadiusKm + CasMarginKm;
+        target.Kind == TargetKind.Point ? 0 : sys.RadiusOf(target) + ship.Hull.CollisionRadiusKm + CasMarginKm;
 
     /// <summary>
     /// ORBIT ATSPEED (INC-011): an orbit at the radius where <paramref name="speedMs"/> is the hull's default orbit
@@ -202,9 +206,12 @@ public static class NavEngine
     public static double FromSafeKm(SystemState sys, ShipState ship, TargetRef target, double givenKm) =>
         SafeRadiusKm(sys, ship, target) + givenKm;
 
-    /// <summary>How far off a target APPROACH, GOTO and WARPTO stop when no range is given: 1 km beyond the safe radius.</summary>
+    /// <summary>
+    /// How far off a target APPROACH, GOTO and WARPTO stop when no range is given: 1 km beyond the safe radius.
+    /// On a point target (INC-014), right on the point.
+    /// </summary>
     public static double DefaultStandoffKm(SystemState sys, ShipState ship, TargetRef target) =>
-        FromSafeKm(sys, ship, target, DefaultClearanceKm);
+        target.Kind == TargetKind.Point ? 0 : FromSafeKm(sys, ship, target, DefaultClearanceKm);
 
     /// <summary>
     /// Where a warp to <paramref name="target"/> drops out: on the line from the target toward the ship, at
@@ -262,6 +269,12 @@ public static class NavEngine
             case ReplaceOrder { Order: WarpOrder w }:
                 ship.Order = w with { Progress = w.Progress ?? new WarpProgress { SpinupLeftS = ship.Hull.SpinupS } };
                 break;
+            case ReplaceOrder { Order: AlignOrder al }:
+                ship.Order = al with
+                {
+                    Direction = al.Direction ?? ((sys.PositionOf(al.Target) ?? ship.PositionKm) - ship.PositionKm).Normalized(ship.Facing),
+                };
+                break;
             case ReplaceOrder r:
                 ship.Order = r.Order;
                 break;
@@ -284,6 +297,7 @@ public static class NavEngine
         WarpOrder { Progress.Arrived: true } => "arrived",
         WarpOrder { Progress.InTransit: true } => "in_transit",
         WarpOrder => "aligning",
+        AlignOrder => "aligning",
         _ => "idle",
     };
 
@@ -328,6 +342,8 @@ public static class NavEngine
             var (dv, point) = Thrust(ship, desired[ship.Id] - ship.VelocityKmS, dt);
             // A warp that is aligning points the nose down the line, whatever the push needs.
             if (ship.Order is WarpOrder { Progress: { Arrived: false } } aligning) point = aligning.Point - ship.PositionKm;
+            // So does ALIGN TO (INC-014), without spinning up.
+            if (ship.Order is AlignOrder { Direction: { } line }) point = line;
             ship.VelocityKmS += dv;
             ship.Facing = Turn(ship.Facing, point, ship.Hull.TurnRateRadS * dt);
 
@@ -517,6 +533,9 @@ public static class NavEngine
                 return w.Progress is { Arrived: true }
                     ? Toward(ship.PositionKm, w.Point, s, a)
                     : (w.Point - ship.PositionKm).Normalized(ship.Facing) * s;
+            case AlignOrder al:
+                // Gain speed down the line and keep going (INC-014).
+                return (al.Direction ?? ship.Facing) * s;
             default:
                 return Vec3.Zero;
         }
@@ -614,6 +633,7 @@ public static class NavEngine
             OrbitOrder o => sys.PositionOf(o.Target) is { } c
                 && Math.Abs((ship.PositionKm - c).Length - o.RadiusKm) < OrbitingToleranceKm ? "orbiting" : "approaching",
             WarpOrder => ship.Phase, // set by Align and AdvanceTransit
+            AlignOrder { Direction: { } line } => Vec3.Dot(ship.Facing, line) >= WarpAlignCos ? "aligned" : "aligning",
             _ => ship.SpeedKmS < 1e-9 ? "idle" : "drifting",
         };
         if (phase != ship.Phase)

@@ -1,7 +1,7 @@
 NAME: LIST
 SUMMARY: Everything broadcast on a channel, nearest first.
 USAGE: LIST [CHANNEL <n>]
-SEE ALSO: SCAN, WHERE, WARPTO
+SEE ALSO: SCAN, WHERE, WARPTO, BOOKMARK
 ---
 Lists every object a channel carries, nearest first. Channel 1, the default,
 is Stellar Cartography: the star, planets, moons, stations and gates, ships
