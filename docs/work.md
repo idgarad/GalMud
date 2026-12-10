@@ -29,6 +29,11 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - A published specification for each kind of device: fields, units and a version, for example as JSON Schema, so that players' own layouts can rely on them.
   - A way to find what's available: the ship's channels, the device each comes from, and its specification and version, for example a CHANNELS command.
   - The common event envelope (channel, time, type) on every device channel, so panels can merge channels.
+  - **Items as classes** (lead, 2026-12-10; product.md).
+    - **The definition is the class:** each property with its units, static or variable, a baseline for variable ones, and display helpers.
+    - **The channel carries instances:** the current values. An entry can be inspected to find its definition.
+    - **Methods are called through the API.**
+    - **Grants:** a method call is still a command to the ship, so the server checks it against the caller's grants, as with every order. A view without the function can see a device but not call it.
   - **Stock aliases** (lead, 2026-12-10). Ships have mounting points and slots, and a device's channel can be named by either of two stock aliases:
     - **The mount:** `MOUNT_01`.
     - **The mount and the device:** `m01_50mmHRG`, for a 50 mm Heavy Rail Gun in Mount 01.
