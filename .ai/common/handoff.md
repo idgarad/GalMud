@@ -45,3 +45,4 @@ Updated: 2026-12-10 (claude, after INC-017)
 - .ai/archive/claude/20261209T202242-inc014-bookmarks-align.jsonl.gz covers INC-014 (email redacted; full transcript, overlapping the earlier archives).
 - .ai/archive/claude/20261210T063943-inc015-stellar-cartography.md.gz covers INC-015 (email redacted; full transcript, overlapping the earlier archives; saved from stdin, so it has a .md name but holds JSONL).
 - .ai/archive/claude/20261210T070341-inc016-warp-zero-test.md.gz covers INC-016 (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
+- .ai/archive/claude/20261210T072531-inc017-dropout-margin.md.gz covers INC-017 (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
