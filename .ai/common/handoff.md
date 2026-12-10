@@ -1,6 +1,6 @@
 # Handoff
 
-Updated: 2026-12-09 (claude, after INC-014)
+Updated: 2026-12-10 (claude, after INC-015)
 
 ## State
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
@@ -21,6 +21,7 @@ Updated: 2026-12-09 (claude, after INC-014)
 - INC-012 (MIN distance = 0; MAX speed resolved when the order is given (`speed_max`); MIN speed and MAX distance give `no_limit` until gravity or lock/weapon ranges supply them) is VERIFIED and awaits acceptance. When the lead's Development server is running, it holds the Debug output: build and test with `-c Release` then.
 - INC-013 (clean shutdown: on stop, each session gets close 1001 "Server shutting down.", a 2 s grace, then its system is released and saved; the client reports the close at once) is VERIFIED and awaits acceptance. Candidates from it: a graceful `launchserver.ps1 -Stop` (today it kills the process); slow orbit entry when the ship comes in fast (about 7 minutes to settle from 100 m/s inbound, see INC-012's Result).
 - INC-014 (bookmarks per account and system: BOOKMARK [B P R], BOOKMARKS, UNBOOKMARK; WARPTO by bookmark, grid or bearing; ALIGN TO, which lines up without spinning up) is VERIFIED and awaits acceptance. Schema 6 adds `bookmarks`. A bookmark is a `TargetKind.Point` target with no safe radius. ORBIT, APPROACH and KEEP RANGE refuse points (`invalid_target`). The default layout has a Bookmarks list in the Navigation view; its menu pick is `--pick 'bookmarks:<line>:Warp to > Default'` after BOOKMARKS in the same `-Cli` call. A new order while a warp is aligning cancels it, so wait for `arrived` before sending another. Observed, not changed: `aligned` judges only the nose, so sideways speed from an earlier orbit can remain. The next navigation-parity candidate is docking (top of docs/work.md).
+- INC-015 (the Stellar Cartography view: the `ch1` feed with parents and radii; `chart` windows and `set_chart`; a 2D/3D log-radius system chart after GalaxyGen11's orbital chart; a System objects list) is VERIFIED and awaits acceptance. To see it headless: `.\launchclient.ps1 -Environment Test -As TestUser1 -Cli WHERE -Wait 3` (prints the chart scene); in the desktop client: `-View cartography`. The desktop chart has not been tried by hand. Candidates from it (top of docs/work.md): territory scale, shared sensor channels on the chart, the chart control in Navigation.
 - The lead's lore for FTL now lives in GalaxyGen11 docs (calibration.md, exotic-matter.md, coupling-system.md), which supersede the older CX-013 numbers.
 - Open piloting question, with today's behaviour kept until decided: should yellow alert drop back to green after a flip and burn (today it stays)? Candidate: an Emergency stop button in the default layout.
 - Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), views and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.

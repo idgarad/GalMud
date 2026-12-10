@@ -4,8 +4,8 @@
 -- touch files: buttons and menus hold commands that the pilot sends by choosing them. The client subscribes to the feeds the views declare once logged on.
 --
 -- API:
---   view{ id = "...", feeds = { "nav", "grid" } }   -- views: command, navigation, tactical, engineering, operations
---   window{ id = "...", title = "...", kind = "text" | "list" | "plot", view = "..." }   -- view defaults to command
+--   view{ id = "...", feeds = { "nav", "grid" } }   -- views: command, navigation, cartography, tactical, engineering, operations
+--   window{ id = "...", title = "...", kind = "text" | "list" | "plot" | "chart", view = "..." }   -- view defaults to command
 --   button{ label = "...", command = "...", view = "..." }
 --   on("<cmd>", function(reply) ... end)       -- "*" receives every reply after its own handler
 --   on_feed("<feed>", function(msg) ... end)   -- pushed feed messages
@@ -16,6 +16,10 @@
 --     { label = "...", command = "WARPTO {id} AT 0m" },        -- {id}: the object's id
 --     { label = "...", items = { ... } } } }                  -- a submenu (up to 4 deep)
 --   set_plot("<window id>", { range_km = 100, points = { { x = 0, y = 0, label = "", style = "self" } } })
+--   set_chart("<window id>", { projection = "3d" | "2d", focus = "body:2",   -- a system chart (INC-015)
+--     bodies = { { id = "body:1", kind = "star", name = "Home", parent = nil, x = 0, y = 0, z = 0 } },  -- star-centred km
+--     markers = { { x = 0, y = 0, z = 0, label = "", style = "self" | "bookmark" | "ship" | "beacon" } } })
+--                                               -- projection and focus are starting values; the pilot may change them
 --   print(value)                                -- writes to the client log
 -- JSON null arrives as nil, so a field the server sent as null is simply missing.
 
@@ -23,6 +27,7 @@
 
 view{ id = "command",    feeds = { "nav" } }
 view{ id = "navigation", feeds = { "nav", "grid" } }
+view{ id = "cartography", feeds = { "ch1", "nav" } }
 -- Tactical, Engineering and Operations have no systems reporting yet.
 
 -- Command: a high-level overview of the ship.
@@ -50,6 +55,13 @@ button{ label = "Hold",     command = "HOLD",     view = "navigation" }
 button{ label = "All stop", command = "ALL STOP", view = "navigation" }
 button{ label = "Engage",   command = "ENGAGE",   view = "navigation" }
 button{ label = "Bookmarks", command = "BOOKMARKS", view = "navigation" }
+
+-- Stellar Cartography (INC-015): the system at solar-system scale, from Channel 1 and the ship's own fix, plus
+-- the account's bookmarks. Navigation is the local grid; this is everything Channel 1 carries in the system.
+window{ id = "chart",  title = "System chart (log radius)", kind = "chart", view = "cartography" }
+window{ id = "system", title = "System objects",            kind = "list",  view = "cartography" }
+
+button{ label = "Bookmarks", command = "BOOKMARKS", view = "cartography" }
 
 -- Formatting -----------------------------------------------------------------------------------------
 
@@ -177,6 +189,74 @@ menu{ kind = "bookmark", items = {
 -- The account's bookmarks in this system, as last listed (INC-014).
 local bookmarks = {}
 
+-- Stellar Cartography state (INC-015): the last CH1 push and the ship's own position from NAV.
+local ch1 = nil
+local own_km = nil
+
+local function distance(a, b)
+  return math.sqrt((a[1] - b[1]) ^ 2 + (a[2] - b[2]) ^ 2 + (a[3] - b[3]) ^ 2)
+end
+
+-- The chart: bodies from Channel 1; the ship, bookmarks and other Channel 1 ships as markers.
+local function show_chart()
+  if ch1 == nil then return end
+  local bodies, markers = {}, {}
+  for _, o in ipairs(ch1.objects) do
+    if o.kind == "ship" or o.kind == "beacon" then
+      markers[#markers + 1] = { x = o.km[1], y = o.km[2], z = o.km[3], label = o.name or tostring(o.index), style = o.kind }
+    else
+      bodies[#bodies + 1] = { id = o.id, kind = o.kind, name = o.name, parent = o.parent,
+        x = o.km[1], y = o.km[2], z = o.km[3], radius_km = o.radiusKm }
+    end
+  end
+  for _, b in ipairs(bookmarks) do
+    markers[#markers + 1] = { x = b.km[1], y = b.km[2], z = b.km[3], label = b.name, style = "bookmark" }
+  end
+  if own_km then
+    markers[#markers + 1] = { x = own_km[1], y = own_km[2], z = own_km[3], label = "you", style = "self" }
+  end
+  set_chart("chart", { projection = "3d", bodies = bodies, markers = markers })
+end
+
+-- The system list: bodies indented under what they orbit, with the orbit radius and the range from the ship,
+-- then Channel 1 ships and beacons. Lines carry ids, so they get the object menus.
+local function show_system()
+  if ch1 == nil then return end
+  local by_id, children, roots, others = {}, {}, {}, {}
+  for _, o in ipairs(ch1.objects) do
+    if o.kind == "ship" or o.kind == "beacon" then
+      others[#others + 1] = o
+    else
+      by_id[o.id] = o
+    end
+  end
+  for _, o in ipairs(ch1.objects) do
+    if by_id[o.id] then
+      if o.parent and by_id[o.parent] then
+        children[o.parent] = children[o.parent] or {}
+        table.insert(children[o.parent], o)
+      else
+        roots[#roots + 1] = o
+      end
+    end
+  end
+  local lines = { string.format("System: %s", ch1.system.name) }
+  local function add(o, depth)
+    local orbit = ""
+    if o.parent and by_id[o.parent] then orbit = "orbit " .. range(distance(o.km, by_id[o.parent].km)) end
+    local from_ship = own_km and range(distance(o.km, own_km)) or "?"
+    lines[#lines + 1] = { id = o.id, kind = o.kind, text = string.format("%2d  %-28s %-8s %-22s %14s",
+      o.index, string.rep("  ", depth) .. (o.name or o.id), o.kind, orbit, from_ship) }
+    for _, c in ipairs(children[o.id] or {}) do add(c, depth + 1) end
+  end
+  for _, o in ipairs(roots) do add(o, 0) end
+  for _, o in ipairs(others) do
+    lines[#lines + 1] = { id = o.id, kind = o.kind, text = string.format("%2d  %-28s %-8s %-22s %14s",
+      o.index, o.name or "(unidentified)", o.kind, "", own_km and range(distance(o.km, own_km)) or "?") }
+  end
+  set_items("system", lines)
+end
+
 on("logon", function(r)
   if not r.ok then return end
   set_text("ship", string.format("%s  (%s hull, id %d)", r.ship.name or "(unnamed)", r.ship.hull, r.ship.id))
@@ -184,6 +264,8 @@ on("logon", function(r)
   set_items("contacts", {})
   bookmarks = {}
   set_items("bookmarks", {})
+  ch1, own_km = nil, nil
+  set_items("system", {})
 end)
 
 -- Bookmarks: BOOKMARKS fills the window; BOOKMARK and UNBOOKMARK keep it up to date until the next one.
@@ -196,6 +278,7 @@ local function show_bookmarks()
   end
   if #lines == 0 then lines[1] = "No bookmarks in this system. BOOKMARK <name> saves where you are." end
   set_items("bookmarks", lines)
+  show_chart()
 end
 
 on("bookmarks", function(r)
@@ -298,6 +381,16 @@ on_feed("nav", function(m)
   local text = course_text(m)
   set_text("course", text)
   set_text("overview", text)
+  local first = own_km == nil
+  own_km = m.km
+  show_chart()
+  if first then show_system() end -- ranges from the ship; later CH1 pushes keep them current
+end)
+
+on_feed("ch1", function(m)
+  ch1 = m
+  show_chart()
+  show_system()
 end)
 
 on_feed("grid", function(m)

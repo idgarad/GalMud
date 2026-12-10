@@ -9,6 +9,8 @@ public enum WindowKind
     List,
     /// <summary>A top-down plot of points around the ship (<see cref="PlotData"/>).</summary>
     Plot,
+    /// <summary>A system chart in 2D or 3D, with log orbit radii (<see cref="ChartData"/>, INC-015).</summary>
+    Chart,
 }
 
 /// <summary>
@@ -52,6 +54,8 @@ public sealed class LayoutWindow
     public string View { get; }
     /// <summary>A plot window's content; null until the layout sets it.</summary>
     public PlotData? Plot { get; private set; }
+    /// <summary>A chart window's content; null until the layout sets it.</summary>
+    public ChartData? Chart { get; private set; }
     public string Text { get; private set; } = "";
     /// <summary>A list window's lines, as text.</summary>
     public IReadOnlyList<string> Items { get; private set; } = Array.Empty<string>();
@@ -77,6 +81,12 @@ public sealed class LayoutWindow
     internal void SetPlot(PlotData plot)
     {
         Plot = plot;
+        Changed?.Invoke(this);
+    }
+
+    internal void SetChart(ChartData chart)
+    {
+        Chart = chart;
         Changed?.Invoke(this);
     }
 }

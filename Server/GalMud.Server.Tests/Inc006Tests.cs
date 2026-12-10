@@ -157,7 +157,7 @@ public sealed class Inc006Tests : GameTestBase
 
         Assert.Equal("navigation", Window("plot").View);
         Assert.Equal("command", Window("overview").View);
-        Assert.Equal(new[] { "nav", "grid" }, session.Layout.Feeds);
+        Assert.Equal(new[] { "nav", "grid", "ch1" }, session.Layout.Feeds);
 
         var name = NewName();
         await session.ExecuteAsync($"REGISTER {name} {Password}");

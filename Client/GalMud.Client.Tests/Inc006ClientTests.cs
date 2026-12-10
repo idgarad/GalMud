@@ -34,8 +34,8 @@ public sealed class Inc006ClientTests
             button{ label = 'Stop', command = 'ALL STOP', view = 'navigation' }
             """);
 
-        Assert.Equal(new[] { "command", "navigation", "tactical", "engineering", "operations" }, host.Views.Select(v => v.Id));
-        Assert.Equal(new[] { "Command", "Navigation", "Tactical", "Engineering", "Operations" }, host.Views.Select(v => v.Title));
+        Assert.Equal(new[] { "command", "navigation", "cartography", "tactical", "engineering", "operations" }, host.Views.Select(v => v.Id));
+        Assert.Equal(new[] { "Command", "Navigation", "Stellar Cartography", "Tactical", "Engineering", "Operations" }, host.Views.Select(v => v.Title));
         Assert.Equal("command", host.Windows.Single(w => w.Id == "summary").View);
         Assert.Equal("navigation", host.Windows.Single(w => w.Id == "plot").View);
         Assert.Equal("command", host.Buttons.Single(b => b.Label == "Where").View);

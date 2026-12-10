@@ -528,13 +528,18 @@ public sealed class GameSession
     // ------------------------------------------------------------------ feeds (INC-006, ADR 005)
 
     /// <summary>The feeds a connection can subscribe to.</summary>
-    public static readonly IReadOnlyList<string> KnownFeeds = new[] { "nav", "grid" };
+    public static readonly IReadOnlyList<string> KnownFeeds = new[] { "nav", "grid", "ch1" };
+
+    /// <summary>How often the CH1 feed is pushed (INC-015): Channel 1 is system-scale and changes slowly.</summary>
+    public static readonly TimeSpan Ch1Interval = TimeSpan.FromSeconds(1);
 
     /// <summary>How often the GRID feed re-reads object identities from the database; positions are live.</summary>
     private static readonly TimeSpan GridRefresh = TimeSpan.FromSeconds(5);
 
     private readonly SortedSet<string> _feeds = new(StringComparer.Ordinal);
     private (DateTime At, long SystemId, IReadOnlyList<Channel1Object> Objects, IReadOnlyList<PassiveContact> Ships)? _grid;
+    private (DateTime At, long SystemId, string SystemName, IReadOnlyList<Channel1Object> Objects)? _ch1;
+    private DateTime _ch1PushedAt = DateTime.MinValue;
 
     // SUBSCRIBE <feed> | UNSUBSCRIBE <feed>
     private object Subscription(string cmd, IReadOnlyList<string> args, bool on)
@@ -564,6 +569,7 @@ public sealed class GameSession
                 {
                     "nav" => NavPush(shipId),
                     "grid" => await GridPushAsync(shipId, ct),
+                    "ch1" => await Ch1PushAsync(shipId, ct),
                     _ => null,
                 };
                 if (push is not null) pushes.Add(push);
@@ -630,6 +636,36 @@ public sealed class GameSession
             feed = "grid",
             rangeKm = Sensors.PassiveRangeKm,
             objects = objects.OrderBy(x => x.Range).Select(x => x.Entry).ToArray(),
+        };
+    }
+
+    /// <summary>
+    /// Channel 1 for the ship's system (INC-015), at most once per <see cref="Ch1Interval"/>: every object with
+    /// its star-centred position; bodies also give their parent and radius. Identities are re-read every
+    /// <see cref="GridRefresh"/>; ship and beacon positions come from the simulation each push.
+    /// </summary>
+    private async Task<object?> Ch1PushAsync(long shipId, CancellationToken ct)
+    {
+        if (_systemId is not { } systemId) return null;
+        var now = DateTime.UtcNow;
+        if (now - _ch1PushedAt < Ch1Interval) return null;
+        if (_ch1 is not { } ch1 || ch1.SystemId != systemId || now - ch1.At > GridRefresh)
+        {
+            if (await _world.GetFixAsync(shipId, ct) is not { } fix || fix.SystemId != systemId) return null;
+            ch1 = (now, systemId, fix.SystemName, await _world.GetChannel1Async(systemId, shipId, ct));
+            _ch1 = ch1;
+        }
+        _ch1PushedAt = now;
+
+        return new
+        {
+            feed = "ch1",
+            system = new { id = systemId, name = ch1.SystemName },
+            objects = ch1.Objects.Select(o => new
+            {
+                index = IndexOf(o.Id), id = o.Id, kind = o.Kind, name = o.Name, parent = o.ParentId, radiusKm = o.RadiusKm,
+                km = ((ShipIdOf(o.Id) is { } id ? _sim.Live(id)?.PositionKm : null) ?? o.PositionKm).ToArray(),
+            }).ToArray(),
         };
     }
 

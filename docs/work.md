@@ -15,6 +15,60 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 - **Context actions on objects** (project lead, 2026-12-09; product.md, Views). Right-click actions on objects in a view's lists, filtered by the view's permitted functions and the object's kind: for example, LOCK and EWAR in one tactical view, primary weapons in another. Prerequisites: views defined in Lua with their permitted functions (the views-and-grants work), and LOCK, EWAR and weapons commands. Until grants exist, a layout could declare its menus, but the menus would not be a security boundary.
   - **First slice, for testing** (lead, 2026-12-09): right-clicking an object in a list (e.g. the derelict) offers ORBIT, APPROACH, KEEP RANGE, GOTO, WARPTO and so on, with nested choices such as WARPTO → 0m. The menus are defined in the client's Lua layout and send ordinary commands.
   - **Notes for that slice:** a menu command should use the object's stable `id` (e.g. `beacon:1`), not its LIST index, because indexes change as the ship moves. `0m` is refused today, since distances must be positive. Allowing zero would mean stopping right at the safe radius (EVE's "warp to 0"); that needs the lead's decision.
+- **Stellar Cartography, territory scale** (lead, 2026-12-10; from INC-015). Regions, sectors, systems and gate links, as in GalaxyGen11's atlas. It needs territory data (the ADR 001 import) or several systems to show.
+- **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
+- **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
+
+## INC-015 · Stellar Cartography view: the system chart
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "we need another view, Stellar Cartography. This will be our solar system scale information. While navigation is meant for local information, the Stellar Cartography will give us Territory to Solar System scale information." The lead's design answers:
+- Scope: "System now, territory later". Territory scale is a candidate (above).
+- Data: "That is Channel 1 data already for celestial objects. The solar system data would be an aggregate of any relevant feeds … It will depend on what channels we feed it." So the server publishes Channel 1 as a feed, and the view's layout combines the feeds the view declares.
+- Look: "We already have the general look of it established in GalaxyGen11 … we are starting to reconstruct the GalaxyGen11's Stellar Cartography capabilities into the client … The LUA should have the ability to either present the 2D or 3D view of the information." The model is GalaxyGen11's orbital chart (`app/wwwroot/chart.js`, `orbits`). It is centred on the star or on a chosen body, with log orbit radii, and drawn in plan (2D) or angled 3D that the pilot can rotate and zoom.
+
+**Result (2026-12-10)**
+- **What was built:**
+  - Server: the `ch1` feed (`GameSession.Ch1PushAsync`), pushed at most once a second (`Ch1Interval`), with identities cached for 5 s and ship positions live. `Channel1Object` gains `ParentId` and `RadiusKm`. As elsewhere in the protocol, a missing value is sent as `null`.
+  - Client core: `Chart.cs`. `ChartScene` is the geometry, ported from GalaxyGen11's `orbits()`: the log scale `log1p(d/min)/log1p(max/min)` and its projection. `ChartPresentation` holds the pilot's projection, focus, rotation and zoom. `WindowKind.Chart`, `set_chart`, and the view `cartography` ("Stellar Cartography", after Navigation).
+  - Desktop: `ChartControl`, with orbit rings (dashed for gates), drop lines, GalaxyGen11's colours, labels on plates and a glowing centre. Drag rotates, the wheel and +/- zoom, Home resets, a click focuses, and a 3D/2D box switches projection. galmud-cli prints the scene. `launchclient.ps1 -View cartography`.
+  - Layout: the Stellar Cartography view (feeds CH1 and NAV), the chart and the System objects list. The list refreshes with each CH1 push and on the first NAV fix.
+  - Docs: MAN subscribe, both READMEs, and product.md's views.
+- **Judgments (JUDGMENT, reversible):**
+  - Orbit rings are circles on the grid plane through the foot of each body's drop line, since GalMud stores positions, not orbital elements.
+  - Any body with satellites can be focused (the moon too), where GalaxyGen11 allows planets only.
+  - The layout starts the chart in 3D.
+- **Tests:**
+  - New: T88 (two tests), T89, T90 (two tests) and T91.
+  - Changed: T29, T54 and T58, for the third subscription and the new view.
+  - Mutation checks (each file restored):
+    - A linear scale in place of the log made T90 fail.
+    - Dropping `parent` from the Channel 1 query made both T88 tests fail.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc015" --results-directory Reports`: **client 33 of 33 and server 102 of 102 passed.** Results files: `Reports/inc015_net8.0_20261210063650.trx` and `…063758.trx` (local, git-ignored).
+- **Real-host run** (Test environment, `.\launchclient.ps1 -Environment Test -As TestUser1 -Cli WHERE, BOOKMARKS -Wait 3`):
+  - The chart came up in 3D, centred on Home: one body (Home I, which has satellites) and 4 markers (the beacon, the bookmarks `start` and `out`, and the ship), none off the chart.
+  - The System objects list showed the hierarchy: Home > Home I (orbit 1.000 AU) > Home I-a (384400.0 km) > Home I-a Orbital (2237.0 km), plus Gate A and Gate B (100000.0 km) under Home I, and the beacon at 1.3 km.
+  - The Test server and database were stopped afterwards.
+- **Limitations:** the desktop chart (drawing, drag, zoom, click-to-focus, the 3D/2D box) was not tried by hand. Its geometry and pilot-state rules are tested in T90, and its data in T88 and T91. On the star's chart, everything around the planet sits on one spot, as in GalaxyGen11. Click the planet to separate it.
+
+**Acceptance criteria**
+1. **The CH1 feed.** `SUBSCRIBE CH1` pushes Channel 1 for the ship's system about once a second. A push gives the system (id, name) and every object Channel 1 carries, with id, kind, name and star-centred position in km. Bodies also give their parent's id and their radius. Ships and beacons are live; the observing ship is left out, as in LIST.
+2. **A chart window.** A layout can declare `window{ kind = "chart" }` and fill it with `set_chart(id, { projection = "2d" | "3d", focus = <body id>, bodies = {...}, markers = {...} })`. Bodies carry id, kind, name, parent and position; markers (the ship, bookmarks, other ships) carry a position, label and style. Bad input gives a layout error naming the field.
+3. **The chart's look follows GalaxyGen11's orbital chart.** It is centred on the focus body (the star by default) and shows that body's direct children on circular orbit rings. Distances from the centre are on a log scale between the nearest and farthest child orbit. Bodies off the grid plane get a drop line. Markers are placed on the same scale; markers beyond the chart are counted, not drawn. 2D is the plan view (+X right, +Y up, as in Navigation). In 3D the pilot drags to rotate and uses the wheel to zoom. Clicking a body with children focuses it; clicking the centre steps back to its parent. Lua's projection and focus are the starting values; the pilot's changes are presentation only and last until the layout sends a different value.
+4. **The default layout** gains a Stellar Cartography view (tab after Navigation) that subscribes to CH1 and NAV. It has the chart (the ship and the account's bookmarks as markers), a system list indented by parent with each object's orbit and range from the ship, using the object menus, and the Bookmarks button. galmud-cli prints a chart window's focus, scale and plotted positions.
+5. **Docs:** MAN subscribe, the server README (the CH1 feed), the client README (chart windows and `set_chart`), product.md's list of views.
+
+**Excluded.** Territory scale; orbital motion (bodies are static); orbits other than circles in the grid plane (GalMud stores positions, not orbital elements); clicking markers; menus on the chart; the chart in other views.
+
+**Stop condition.** All tests pass, the chart shows the home system from the Test server through galmud-cli, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T88 | 1, 4 | Server: SUBSCRIBE CH1 on a home system; the default layout against the real server | About 1 push a second; the star (no parent), planet, moon, station and gates with parents and radii; the beacon; the observer absent; UNSUBSCRIBE stops it. The layout's chart has the 6 bodies, the beacon, a bookmark and the ship; the list nests the station under the moon |
+| T89 | 2 | Client: `set_chart` | Accepts the documented table; refuses a chart call on a non-chart window, a bad projection, and bodies or markers without numbers |
+| T90 | 3 | Client: the chart scene | Star focus shows only its children; a planet focus shows the moon and gates; log radii between the nearest and farthest orbit; 2D is the plan view and 3D rotates; distant markers are counted off chart |
+| T91 | 4 | Client: default layout | A CH1 push and a NAV push fill the chart and the system list; bookmarks become markers |
 
 ## INC-014 · Bookmarks, more warp targets and ALIGN TO
 

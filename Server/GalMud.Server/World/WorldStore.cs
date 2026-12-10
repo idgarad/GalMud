@@ -9,9 +9,11 @@ public sealed record ShipFix(long Id, string? Name, string Hull, long SystemId, 
 
 /// <summary>
 /// One entry on Channel 1 (Stellar Cartography). <see cref="Name"/> is null when the broadcast
-/// carries no identity, as with a distress beacon from a ship whose transponder is broken.
+/// carries no identity, as with a distress beacon from a ship whose transponder is broken. A body also gives
+/// the id of the body it orbits (<see cref="ParentId"/>; null for the star) and its radius (INC-015).
 /// </summary>
-public sealed record Channel1Object(string Id, string Kind, string? Name, Vec3 PositionKm);
+public sealed record Channel1Object(string Id, string Kind, string? Name, Vec3 PositionKm,
+    string? ParentId = null, double? RadiusKm = null);
 
 /// <summary>
 /// Read access to the simulated world. Every method returns only what its channel would carry.
@@ -107,12 +109,13 @@ public sealed class WorldStore
     {
         await using var cmd = _db.CreateCommand(
             """
-            SELECT 'body:' || id, kind, name, x_km, y_km, z_km, NULL::bigint FROM bodies WHERE system_id = $1
+            SELECT 'body:' || id, kind, name, x_km, y_km, z_km, NULL::bigint, 'body:' || parent_id, radius_km
+              FROM bodies WHERE system_id = $1
             UNION ALL
-            SELECT 'ship:' || id, 'ship', name, x_km, y_km, z_km, id FROM ships
+            SELECT 'ship:' || id, 'ship', name, x_km, y_km, z_km, id, NULL, NULL FROM ships
               WHERE system_id = $1 AND id <> $2 AND transponder_on
             UNION ALL
-            SELECT 'beacon:' || id, 'beacon', NULL, x_km, y_km, z_km, id FROM ships
+            SELECT 'beacon:' || id, 'beacon', NULL, x_km, y_km, z_km, id, NULL, NULL FROM ships
               WHERE system_id = $1 AND id <> $2 AND distress_beacon AND NOT transponder_on
             """);
         cmd.Parameters.AddWithValue(systemId);
@@ -123,7 +126,8 @@ public sealed class WorldStore
         {
             var at = new Vec3(r.GetDouble(3), r.GetDouble(4), r.GetDouble(5));
             if (!r.IsDBNull(6)) at = PositionOf(r.GetInt64(6), at);
-            list.Add(new Channel1Object(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), at));
+            list.Add(new Channel1Object(r.GetString(0), r.GetString(1), r.IsDBNull(2) ? null : r.GetString(2), at,
+                r.IsDBNull(7) ? null : r.GetString(7), r.IsDBNull(8) ? null : r.GetDouble(8)));
         }
         return list;
     }

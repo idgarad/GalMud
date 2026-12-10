@@ -9,7 +9,7 @@
 
   Development and Test servers have built-in test users TestUser1 to TestUser10 (Server/README.md).
   -As TestUserN logs the client on as one of them; -Run adds commands to send once connected.
-  -View opens the desktop client on one view (command, navigation, tactical, engineering, operations, options).
+  -View opens the desktop client on one view (command, navigation, cartography, tactical, engineering, operations, options).
   -Wait keeps galmud-cli connected that many seconds after its commands, so live feeds fill the windows.
 
 .EXAMPLE
@@ -37,7 +37,7 @@ param(
     [ValidatePattern('^TestUser([1-9]|10)$')][string]$As,
     [Parameter(ParameterSetName = 'Desktop')][string[]]$Run = @(),
     [Parameter(ParameterSetName = 'Desktop')]
-    [ValidateSet('command', 'navigation', 'tactical', 'engineering', 'operations', 'options')][string]$View,
+    [ValidateSet('command', 'navigation', 'cartography', 'tactical', 'engineering', 'operations', 'options')][string]$View,
     [Parameter(ParameterSetName = 'Cli')][ValidateRange(0, 3600)][double]$Wait = 0
 )
 

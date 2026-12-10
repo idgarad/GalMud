@@ -125,6 +125,18 @@ await using (session)
                 foreach (var p in plot.Points)
                     Console.WriteLine(FormattableString.Invariant($"  {p.Style,-8} {p.Label,-4} x {p.X,10:0.000} km  y {p.Y,10:0.000} km"));
                 break;
+            // A chart (INC-015): the scene at the layout's focus; positions in chart units (1 = the edge).
+            case WindowKind.Chart when window.Chart is { } chart:
+                var scene = ChartScene.Build(chart, chart.Focus);
+                Console.WriteLine(FormattableString.Invariant(
+                    $"{chart.Projection}, centre {scene.Centre?.Name ?? "none"}, log radius {scene.MinKm:0.#} to {scene.MaxKm:0.#} km, {scene.Bodies.Count} bodies, {scene.Markers.Count} markers, {scene.OffChart} off chart"));
+                foreach (var b in scene.Bodies)
+                    Console.WriteLine(FormattableString.Invariant(
+                        $"  {b.Body.Kind,-8} {b.Body.Name,-18} orbit {b.OrbitKm,16:#,0.0} km  at {b.At.X,6:0.000} {b.At.Y,6:0.000} {b.At.Z,6:0.000}{(b.HasChildren ? "  (has children)" : "")}"));
+                foreach (var m in scene.Markers)
+                    Console.WriteLine(FormattableString.Invariant(
+                        $"  {m.Marker.Style,-8} {m.Marker.Label,-18} range {m.RangeKm,16:#,0.0} km  at {m.At.X,6:0.000} {m.At.Y,6:0.000} {m.At.Z,6:0.000}"));
+                break;
         }
     }
 }

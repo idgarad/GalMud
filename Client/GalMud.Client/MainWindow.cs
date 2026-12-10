@@ -197,6 +197,12 @@ public sealed class MainWindow : Window
             window.Changed += w => Dispatcher.UIThread.Post(() => plot.Data = w.Plot);
             body = plot;
         }
+        else if (window.Kind == WindowKind.Chart)
+        {
+            var chart = new ChartControl { Data = window.Chart };
+            window.Changed += w => Dispatcher.UIThread.Post(() => chart.Data = w.Chart);
+            body = chart;
+        }
         else if (window.Kind == WindowKind.Text)
         {
             var text = new SelectableTextBlock { FontFamily = Mono, TextWrapping = TextWrapping.Wrap, Text = window.Text };

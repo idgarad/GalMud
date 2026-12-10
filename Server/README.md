@@ -72,12 +72,13 @@ Connect a WebSocket to `/ws`. Each text message is one command, and each command
 | `SUBSCRIBE <feed>` | `feed`, `feeds` (all feeds this connection now receives). Starts pushes of the feed to this connection. |
 | `UNSUBSCRIBE <feed>` | `feed`, `feeds`. Stops them. |
 
-**Feeds** ([ADR 005](../docs/architecture.md)) are pushed to a connection that subscribed, 5 times a second, between replies. A push has `feed` and never `cmd`; that is how a client tells it from a reply. Replies still come one per command, in order. Subscriptions belong to the connection and end with it.
+**Feeds** ([ADR 005](../docs/architecture.md)) are pushed to a connection that subscribed, 5 times a second (`ch1` once a second), between replies. A push has `feed` and never `cmd`; that is how a client tells it from a reply. Replies still come one per command, in order. Subscriptions belong to the connection and end with it.
 
 | Feed | Each push carries |
 |---|---|
 | `nav` | `time` (simulated seconds), `km` (own grid position), and the `COURSE` fields. Sent only while logged on with an active ship. |
 | `grid` | `objects`: every Channel 1 object and every passive contact within sensor range, as `LIST` and `SCAN` give them, each with `relKm` (`[x, y, z]` from the ship) and `closingMs` (positive when closing). |
+| `ch1` | Channel 1 for the whole system (INC-015): `system` (`id`, `name`) and `objects`, each with `index`, `id`, `kind`, `name` (`null` if unknown), `km` (star-centred grid position, live for ships and beacons), `parent` (the id of the body it orbits; `null` for the star, ships and beacons) and `radiusKm` (`null` for ships and beacons). The observing ship is not included; its own position is in `nav`. |
 
 Each object has these fields: `index` (a short reference, stable for the session), `id`, `source` (`ch1`), `kind`, `name` (`null` if unknown), `rangeKm`, `bearing` and `pitch` (degrees, measured against the system grid).
 

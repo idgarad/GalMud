@@ -85,6 +85,7 @@ The setting is the **Leviathan** universe. The lore explains the mechanics. Wher
 - **Views (named by the project lead, 2026-12-09; formerly "screens").** A view is one bridge station's display, and the unit that is granted. The reference client shows them as tabs:
   - **Command:** a high-level overview of the ship.
   - **Navigation:** piloting, and a plot of the local area around the ship.
+  - **Stellar Cartography (project lead, 2026-12-10):** territory to solar-system scale, where Navigation is local. It shows what the feeds it is given carry: Channel 1's celestial objects today, and shared sensor channels (a fleet's or wing's event sites and anomalies) later. Its look follows GalaxyGen11's Stellar Cartography, and the layout presents it in 2D or 3D. INC-015 built the system scale; territory scale waits for territories.
   - **Tactical:** weapons and targeting.
   - **Engineering:** power, heat and so on.
   - **Operations:** inventories, crew counts, supplies and so on.

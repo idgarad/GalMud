@@ -4,13 +4,17 @@ SUMMARY: Start or stop live data pushed to this connection.
 USAGE: SUBSCRIBE <feed> | UNSUBSCRIBE <feed>
 SEE ALSO: COURSE, LIST, SCAN
 ---
-A feed is data the server pushes to your connection five times a second,
-between replies, without you asking each time. Subscriptions last as long as
-the connection. The reference client subscribes for you after LOGON.
+A feed is data the server pushes to your connection five times a second
+(CH1 once a second), between replies, without you asking each time.
+Subscriptions last as long as the connection. The reference client
+subscribes for you after LOGON.
 
   NAV   Your position, and the COURSE report.
   GRID  Everything on Channel 1 and every contact within sensor range, with
         live ranges, bearings, positions relative to you and closing speeds.
+  CH1   Stellar Cartography: everything on Channel 1 in the system, with
+        positions from the star; bodies also give what they orbit and their
+        radius. Your own position is in NAV.
 
 Example:
   SUBSCRIBE GRID

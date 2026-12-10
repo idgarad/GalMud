@@ -37,7 +37,7 @@ public sealed class LayoutHost : IDisposable
     /// <summary>The views, in tab order (product.md, LCI). Fixed: a view is the unit that will be granted.</summary>
     public static readonly IReadOnlyList<(string Id, string Title)> ViewIds = new[]
     {
-        ("command", "Command"), ("navigation", "Navigation"), ("tactical", "Tactical"),
+        ("command", "Command"), ("navigation", "Navigation"), ("cartography", "Stellar Cartography"), ("tactical", "Tactical"),
         ("engineering", "Engineering"), ("operations", "Operations"),
     };
 
@@ -77,6 +77,7 @@ public sealed class LayoutHost : IDisposable
         _lua["window"] = (Action<LuaTable>)DeclareWindow;
         _lua["on_feed"] = (Action<string, LuaFunction>)RegisterFeedHandler;
         _lua["set_plot"] = (Action<string, LuaTable?>)SetPlot;
+        _lua["set_chart"] = (Action<string, LuaTable?>)SetChart;
         _lua["button"] = (Action<LuaTable>)DeclareButton;
         _lua["menu"] = (Action<LuaTable>)DeclareMenu;
         _lua["on"] = (Action<string, LuaFunction>)RegisterHandler;
@@ -202,7 +203,7 @@ public sealed class LayoutHost : IDisposable
         view.Feeds = feeds.Distinct(StringComparer.Ordinal).ToList();
     }
 
-    // window{ id = "ship", title = "Ship", kind = "text" | "list" | "plot", view = "command" }
+    // window{ id = "ship", title = "Ship", kind = "text" | "list" | "plot" | "chart", view = "command" }
     private void DeclareWindow(LuaTable spec)
     {
         var id = RequiredString(spec, "id", "window");
@@ -213,7 +214,8 @@ public sealed class LayoutHost : IDisposable
             "text" => WindowKind.Text,
             "list" => WindowKind.List,
             "plot" => WindowKind.Plot,
-            _ => throw new ArgumentException($"window '{id}': kind must be \"text\", \"list\" or \"plot\", not \"{kindText}\""),
+            "chart" => WindowKind.Chart,
+            _ => throw new ArgumentException($"window '{id}': kind must be \"text\", \"list\", \"plot\" or \"chart\", not \"{kindText}\""),
         };
         _windows.Add(new LayoutWindow(id, spec["title"] as string ?? id, kind, ViewOf(spec["view"] as string, $"window '{id}'")));
     }
@@ -346,6 +348,56 @@ public sealed class LayoutHost : IDisposable
             }
         }
         window.SetPlot(new PlotData(range, points));
+    }
+
+    // set_chart("chart", { projection = "3d", focus = "body:2",
+    //   bodies = { { id = "body:1", kind = "star", name = "Home", parent = nil, x = 0, y = 0, z = 0, radius_km = 696000 } },
+    //   markers = { { x = 1, y = 2, z = 0, label = "you", style = "self" } } })
+    private void SetChart(string id, LuaTable? spec)
+    {
+        var window = Window(id);
+        if (window.Kind != WindowKind.Chart) throw new ArgumentException($"window '{id}' is not a chart");
+        if (spec is null) throw new ArgumentException("set_chart: a table is required");
+        var projection = spec["projection"] switch
+        {
+            null => ChartData.Angled,
+            string p when p is ChartData.Plan or ChartData.Angled => p,
+            var p => throw new ArgumentException($"set_chart: 'projection' must be \"2d\" or \"3d\", not {p}"),
+        };
+        var focus = spec["focus"] switch
+        {
+            null => null,
+            string f when f.Length > 0 => f,
+            _ => throw new ArgumentException("set_chart: 'focus' must be a body id"),
+        };
+
+        double Coord(LuaTable t, string key, string what) =>
+            Number(t[key]) ?? throw new ArgumentException($"set_chart: {what} has no number '{key}'");
+        string Text(object? value) => value is null ? "" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+
+        var bodies = new List<ChartBody>();
+        if (spec["bodies"] is LuaTable bodyList)
+        {
+            foreach (var item in ArrayValues(bodyList))
+            {
+                if (item is not LuaTable b) throw new ArgumentException("set_chart: each body must be a table");
+                var bodyId = b["id"] as string is { Length: > 0 } s ? s : throw new ArgumentException("set_chart: a body has no 'id'");
+                var what = $"body '{bodyId}'";
+                bodies.Add(new ChartBody(bodyId, b["kind"] as string ?? "body", Text(b["name"]), b["parent"] as string,
+                    Coord(b, "x", what), Coord(b, "y", what), Coord(b, "z", what), Number(b["radius_km"])));
+            }
+        }
+        var markers = new List<ChartMarker>();
+        if (spec["markers"] is LuaTable markerList)
+        {
+            foreach (var item in ArrayValues(markerList))
+            {
+                if (item is not LuaTable m) throw new ArgumentException("set_chart: each marker must be a table");
+                markers.Add(new ChartMarker(Coord(m, "x", "a marker"), Coord(m, "y", "a marker"), Coord(m, "z", "a marker"),
+                    Text(m["label"]), m["style"] as string ?? "contact"));
+            }
+        }
+        window.SetChart(new ChartData(projection, focus, bodies, markers));
     }
 
     private static double? Number(object? value) => value switch
