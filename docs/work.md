@@ -29,6 +29,12 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - A published specification for each kind of device: fields, units and a version, for example as JSON Schema, so that players' own layouts can rely on them.
   - A way to find what's available: the ship's channels, the device each comes from, and its specification and version, for example a CHANNELS command.
   - The common event envelope (channel, time, type) on every device channel, so panels can merge channels.
+  - **Stock aliases** (lead, 2026-12-10). Ships have mounting points and slots, and a device's channel can be named by either of two stock aliases:
+    - **The mount:** `MOUNT_01`.
+    - **The mount and the device:** `m01_50mmHRG`, for a 50 mm Heavy Rail Gun in Mount 01.
+  - **The two aliases bind differently, which is useful.**
+    - `MOUNT_01` means whatever is in that mount. A layout bound to it survives a refit, but after a refit it may receive a different kind of device. So the channel's specification type must be checked, or the panel shown as unsupported.
+    - `m01_50mmHRG` means that particular gun in that mount. After a refit it simply goes quiet or disappears.
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
 - **INC-023 (next, chosen by the lead 2026-12-10): the 3D local grid.** Navigation's local grid defaults to 3D (drag to rotate, wheel to zoom, a 2D toggle), with the current leg drawn: a line from the ship to its destination or target, the target highlighted. That needs the order's target as a channel id, without revealing an unidentified contact's ship id.
 - **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
