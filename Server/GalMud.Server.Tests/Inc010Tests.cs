@@ -71,6 +71,8 @@ public sealed class Inc010EngineTests
     [InlineData("1e3m", 1)]
     [InlineData("0m", 0)] // right at the safe radius (INC-011)
     [InlineData("0", 0)]
+    [InlineData("MIN", 0)] // INC-012
+    [InlineData("min", 0)]
     public void T72_Distances_TakeUnits(string text, double km)
     {
         Assert.True(GameSession.TryDistanceKm(text, out var parsed), text);
@@ -85,6 +87,8 @@ public sealed class Inc010EngineTests
     [InlineData("8mm")]
     [InlineData("8 m")]
     [InlineData("8pc")]
+    [InlineData("MAX")]
+    [InlineData("minm")]
     [InlineData("8e")]
     [InlineData("NaN")]
     [InlineData("Infinity")]

@@ -1,6 +1,6 @@
 NAME: SPEED
 SUMMARY: Change the speed of the active order.
-USAGE: SPEED <m/s> [OVERRIDE]
+USAGE: SPEED <m/s> | MAX [OVERRIDE]
 SEE ALSO: COURSE, ORBIT
 ---
 Retunes the order the ship is flying without replacing it. Speeds above the
@@ -8,12 +8,19 @@ hull's top speed are capped, unless you add OVERRIDE: then up to three times
 top speed is allowed, and the hull takes stress for as long as you exceed it.
 COURSE shows the stress.
 
+SPEED MAX sets the fastest the order allows: the hull's top speed, or with
+OVERRIDE three times it. An orbit is also held to what the drive can turn
+at its radius. The reply's order gives the speed chosen. SPEED MIN is not
+available yet (no_limit).
+
 Like an order, at green alert the change waits for ENGAGE.
 
 Example:
   SPEED 120
+  SPEED MAX
 
 Errors:
   invalid_arguments  Usage as above.
   no_active_order    No order is active, or it is a stop.
+  no_limit           SPEED MIN: there is no minimum speed yet.
   in_transit         The ship is in H-Space.

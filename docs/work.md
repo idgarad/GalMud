@@ -16,6 +16,58 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - **First slice, for testing** (lead, 2026-12-09): right-clicking an object in a list (e.g. the derelict) offers ORBIT, APPROACH, KEEP RANGE, GOTO, WARPTO and so on, with nested choices such as WARPTO → 0m. The menus are defined in the client's Lua layout and send ordinary commands.
   - **Notes for that slice:** a menu command should use the object's stable `id` (e.g. `beacon:1`), not its LIST index, because indexes change as the ship moves. `0m` is refused today, since distances must be positive. Allowing zero would mean stopping right at the safe radius (EVE's "warp to 0"); that needs the lead's decision.
 
+## INC-012 · MIN and MAX for distances and speeds
+
+**Status:** DONE / NOT VERIFIED: the Test-server check is not done yet (see Result). Authorized by the project lead on 2026-12-09 ("Yes, INC-012 now"):
+- "for some command we likely need MIN and MAX for distances as context permits. For example Orbit AT 1km followed by a speed MAX"
+- "MIN will make more sense with distances, pretty much the same as 0m for a distance since we already compute the safe distances. For Speeds that might be relevant if we are orbiting a ship and have to go as slow as possible for a special scan but can't go too slow. It will make more sense later on. For example an orbit around a planet at a given distance might require a minimum speed to hold the orbit."
+
+**Result (2026-12-09)**
+- **What was built:**
+  - Server:
+    - `TryDistanceKm` reads `MIN` as 0.
+    - `NavEngine.MaxSpeedMs` resolves MAX for ORBIT SPEED, ATSPEED and SPEED (`NavOrder.SpeedMax`, `ChangeSpeed.Max`).
+    - Plan adds `speed_max`; the nav message is "Using the maximum speed for this order."
+    - The new error `no_limit` covers MIN speeds and MAX distances.
+    - Speed notes now allow for rounding: a MAX speed sits exactly on its limit, and without this some radii (57 of 5,000 tried, e.g. 0.703 km) were reported as over it.
+  - Default layout: Orbit > At distance > <d> > Default speed or Max speed, and Orbit > At speed > Max.
+  - Docs: MAN orbit, speed, approach, keep-range, goto and warpto, and the server README.
+- **Tests changed:**
+  - T72 gains `MIN` (0) and refuses `MAX` and `minm`.
+  - T78's At distance pick now ends in > Default speed.
+- **Mutation checks** (each file restored afterwards):
+  - Dropping the orbit cap from `MaxSpeedMs` made T79 and T80 fail.
+  - Dropping the rounding allowance passed at first. A sweep over radii was then added to T79, which caught it.
+- **Final run (Release):** the Development server was running from the Debug output, so the build and tests used `-c Release`.
+  - `dotnet build Server/GalMud.sln -c Release --no-incremental` gave 0 warnings and 0 errors.
+  - `dotnet test Server/GalMud.sln -c Release --logger "trx;LogFilePrefix=inc012" --results-directory Reports`: **client 27 of 27 and server 96 of 96 passed.**
+  - Results files: `Reports/inc012_net8.0_20261209193432.trx` and `…193535.trx` (local, git-ignored).
+- **Not done:** the Test-server check (`ORBIT <beacon> AT 1km SPEED MAX`). `launchserver.ps1` rebuilds the Debug output, which the running Development server (the lead's) holds open, and agents leave that server alone. It is to be run once the Development server is stopped.
+
+**Outcome.** A pilot can ask for the closest distance or the fastest speed an order allows without working out the number. The words are reserved where no limit exists yet.
+
+**Acceptance criteria**
+1. **MIN distance** is 0, right at the safe radius. It is accepted wherever a distance is: ORBIT ATDISTANCE/AT, APPROACH WITHIN, KEEP RANGE, GOTO R (and `RMIN`), and WARPTO AT.
+2. **MAX speed** is resolved to a number when the order is given, and the reply's `speedMs` shows it. `notes` has `speed_max`, and `messages` says "Using the maximum speed for this order."
+   - `ORBIT … SPEED MAX`: the fastest the drive can hold at that radius (the hull's orbit limit), capped at top speed. The radius is kept, not widened (JUDGMENT, recommended to and not overruled by the lead).
+   - `ORBIT … ATSPEED MAX`: the same as ATSPEED at the hull's top speed.
+   - `SPEED MAX` on the active order: the top speed, or the override limit with OVERRIDE. For an orbit, also limited to what the drive can hold at its radius.
+3. **No limit yet.** MIN speed (in ORBIT SPEED, ATSPEED and SPEED) and MAX distance give a new error, `no_limit`, naming what is missing ("There is no minimum speed for this order yet." / "There is no maximum distance for this order yet."). Gravity, lock and weapon ranges can supply these later.
+4. **Menus.** The default layout's Orbit > At distance entries become submenus: Default speed and Max speed. At speed gets Max.
+5. MAN pages and the server README describe MIN, MAX and `no_limit`. Earlier tests still pass.
+
+**Excluded.** Any real minimum speed or maximum distance (gravity, lock or weapon range). MIN and MAX on grid coordinates and bearings.
+
+**Stop condition.** All tests pass, `ORBIT <beacon> AT 1km SPEED MAX` behaves on the Test server, and the docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T79 | 2 | Engine: ORBIT 1 km beyond a beacon-sized body at its maximum orbit speed | Reaches `orbiting` and stays within the orbit tolerance; no collision-avoidance warnings |
+| T80 | 1–3 | Server: MIN distances on each command; ORBIT AT 1km SPEED MAX; ATSPEED MAX; SPEED MAX and SPEED MAX OVERRIDE on an active GOTO; MIN speeds and MAX distances | MIN is 0 with `safe_radius_added`; MAX speeds as in the criteria with `speed_max` and no capped or limited notes; `no_limit` with the right message |
+| T81 | 4 | Client: default layout picks | `Orbit > At distance > 1 km > Max speed` sends `ORBIT <id> ATDISTANCE 1km SPEED MAX` |
+
 ## INC-011 · Right-click menus on objects, zero distances, ORBIT ATSPEED
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09:

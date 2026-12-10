@@ -100,7 +100,7 @@ public sealed class Inc011ClientTests
 
         // The other entries build the commands the server takes.
         Assert.Equal("ORBIT beacon:1 ATSPEED 100", session.Layout.Pick("channel1", 2, "Orbit>At speed>100 m/s"));
-        Assert.Equal("ORBIT body:2 ATDISTANCE 500m", session.Layout.Pick("channel1", 1, "Orbit>At distance>500 m"));
+        Assert.Equal("ORBIT body:2 ATDISTANCE 500m", session.Layout.Pick("channel1", 1, "Orbit>At distance>500 m>Default speed"));
         Assert.Equal("KEEP RANGE beacon:1 8m", session.Layout.Pick("channel1", 2, "Keep range>8 m"));
         Assert.Equal("APPROACH beacon:1 WITHIN 1km", session.Layout.Pick("channel1", 2, "Approach>1 km"));
         Assert.Equal("GOTO beacon:1 R 10km", session.Layout.Pick("channel1", 2, "Go to>10 km"));

@@ -22,6 +22,7 @@ size and collision avoidance's margin. The nav computer adds that radius to
 your distance and says so ("Adding safe radius of destination object..."),
 so any range you give is clear of the target; 0 means right at the safe
 radius. A distance takes a unit: 8m, 1.5km, 2au; a bare number is km.
+MIN is the same as 0. MAX is not available for distances yet (no_limit).
 Arrival is judged to the metre.
 A grid point is used as given, so it can lie inside an object.
 
@@ -35,4 +36,5 @@ Errors:
   invalid_arguments    Usage as above.
   unknown_target       No such target in this system.
   invalid_destination  The point is not a valid destination (no reason given).
+  no_limit             MAX distance: there is no maximum yet.
   in_transit           The ship is in H-Space.

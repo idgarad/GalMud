@@ -33,6 +33,8 @@ public abstract record NavOrder
     /// The order's own range fields hold the distance between centres the engine flies to.
     /// </summary>
     public double? GivenKm { get; init; }
+    /// <summary>The speed was asked for as MAX and resolved to <see cref="SpeedMs"/> when the order was given (INC-012).</summary>
+    public bool SpeedMax { get; init; }
 
     /// <summary>The report name of the order. Not saved: the JSON "type" is the discriminator.</summary>
     [JsonIgnore] public string Type => ReportName;
@@ -158,4 +160,8 @@ public abstract record PendingAction(string Verb);
 public sealed record ReplaceOrder(string Verb, NavOrder Order) : PendingAction(Verb);
 
 /// <summary>Helm tuning: change the speed of the active order.</summary>
-public sealed record ChangeSpeed(string Verb, double SpeedMs, bool Override) : PendingAction(Verb);
+public sealed record ChangeSpeed(string Verb, double SpeedMs, bool Override) : PendingAction(Verb)
+{
+    /// <summary>SPEED MAX (INC-012): <see cref="SpeedMs"/> was resolved from the active order.</summary>
+    public bool Max { get; init; }
+}

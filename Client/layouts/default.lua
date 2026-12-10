@@ -132,14 +132,24 @@ local function with_default(default, items)
   return items
 end
 
-local orbit_speeds = {}
+-- Orbit at a distance: at the default speed, or at the fastest the drive can hold there (SPEED MAX).
+local orbit_distances = {}
+for _, d in ipairs({ "0 m", "500 m", "1 km", "5 km", "10 km", "50 km" }) do
+  local cmd = "ORBIT {id} ATDISTANCE " .. (d:gsub(" ", ""))
+  orbit_distances[#orbit_distances + 1] = { label = d, items = {
+    { label = "Default speed", command = cmd },
+    { label = "Max speed", command = cmd .. " SPEED MAX" },
+  } }
+end
+
+local orbit_speeds = { { label = "Max", command = "ORBIT {id} ATSPEED MAX" } }
 for _, v in ipairs({ 50, 100, 200, 300 }) do
   orbit_speeds[#orbit_speeds + 1] = { label = v .. " m/s", command = "ORBIT {id} ATSPEED " .. v }
 end
 
 menu{ kind = "*", items = {
   { label = "Orbit", items = {
-    { label = "At distance", items = distances("ORBIT {id} ATDISTANCE %s", { "0 m", "500 m", "1 km", "5 km", "10 km", "50 km" }) },
+    { label = "At distance", items = orbit_distances },
     { label = "At speed", items = orbit_speeds },
   } },
   { label = "Approach", items = with_default("APPROACH {id}", distances("APPROACH {id} WITHIN %s", { "0 m", "500 m", "1 km", "10 km" })) },

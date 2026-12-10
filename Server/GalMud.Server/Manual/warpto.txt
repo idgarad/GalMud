@@ -34,6 +34,7 @@ size and collision avoidance's margin. The nav computer adds that radius to
 your distance and says so ("Adding safe radius of destination object..."),
 so any range you give is clear of the target; 0 means right at the safe
 radius. A distance takes a unit: 8m, 1.5km, 2au; a bare number is km.
+MIN is the same as 0. MAX is not available for distances yet (no_limit).
 Arrival is judged to the metre.
 
 Warps shorter than 150 km are refused: fly there with GOTO or APPROACH.
@@ -50,4 +51,5 @@ Errors:
   invalid_destination  The drop-out point is not valid (no reason given).
   warp_too_short       Under 150 km away.
   no_ex_charge         No cool EX charge is ready; readyInS says when one is.
+  no_limit             MAX distance: there is no maximum yet.
   in_transit           The ship is already in H-Space.

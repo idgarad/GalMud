@@ -1,6 +1,6 @@
 NAME: ORBIT
 SUMMARY: Order a powered coverage orbit around a target.
-USAGE: ORBIT <target> ATDISTANCE <distance> [SPEED <m/s>] | ORBIT <target> ATSPEED <m/s>
+USAGE: ORBIT <target> ATDISTANCE <distance> [SPEED <m/s> | MAX] | ORBIT <target> ATSPEED <m/s> | MAX
 SEE ALSO: APPROACH, KEEP RANGE, SPEED, ENGAGE, COURSE
 ---
 Closes to an orbit around the target and circles it. The orbit plane keeps
@@ -15,17 +15,22 @@ is what surveying it needs. Give the orbit by distance or by speed:
                          radius. The nav computer says so ("Setting orbit
                          radius for the requested speed."). Over the hull's
                          top speed, the orbit is sized for the top speed.
+                         ATSPEED MAX sizes it for the top speed.
 
 Ranges are measured from the target's safe radius: its size, your hull's
 size and collision avoidance's margin. The nav computer adds that radius to
 your distance and says so ("Adding safe radius of destination object..."),
 so any range you give is clear of the target; 0 means right at the safe
 radius. A distance takes a unit: 8m, 1.5km, 2au; a bare number is km.
+MIN is the same as 0. MAX is not available for distances yet (no_limit).
 Arrival is judged to the metre.
 
 With ATDISTANCE and no SPEED, the ship picks a comfortable speed for the radius. A small
 orbit cannot be flown fast: the speed is limited by what the drive can turn.
 If you ask for more, the reply notes it (orbit_speed_limited_by_acceleration).
+SPEED MAX flies the fastest the drive can hold at your radius, which keeps
+the radius you asked for; the reply gives the speed. MIN speeds are not
+available yet (no_limit): later, an orbit may need a minimum speed to hold.
 
 A target is an index from LIST or SCAN, an id you have been shown (contact:1)
 or a Channel 1 name; quote a name of several words ('Gate A'). Like every order, at green alert it waits for ENGAGE.
@@ -34,9 +39,11 @@ Example:
   ORBIT 1 ATDISTANCE 6
   ORBIT 1 AT 500m
   ORBIT 1 ATSPEED 150
+  ORBIT 1 AT 1km SPEED MAX
 
 Errors:
   invalid_arguments    Usage as above.
   unknown_target       No such target in this system.
   invalid_destination  The destination is not valid (no reason given).
+  no_limit             MIN speed or MAX distance: no such limit exists yet.
   in_transit           The ship is in H-Space.

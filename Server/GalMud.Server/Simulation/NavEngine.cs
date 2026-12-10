@@ -96,12 +96,14 @@ public static class NavEngine
                 if (!Valid(sys, ship, r.Order)) return PlanResult.Invalid;
                 if (r.Order is OrbitOrder { RadiusFromSpeed: true }) notes.Add("orbit_radius_from_speed");
                 else if (r.Order.GivenKm is not null) notes.Add("safe_radius_added");
+                if (r.Order.SpeedMax) notes.Add("speed_max");
                 SpeedNotes(ship, r.Order, notes);
                 return new PlanResult(true, notes);
 
             case ChangeSpeed c:
                 if (ship.Order is null or StopOrder) return PlanResult.Invalid;
                 if (c.SpeedMs <= 0) return PlanResult.Invalid;
+                if (c.Max) notes.Add("speed_max");
                 SpeedNotes(ship, ship.Order with { SpeedMs = c.SpeedMs, Override = c.Override }, notes);
                 return new PlanResult(true, notes);
 
@@ -138,9 +140,11 @@ public static class NavEngine
         if (order.SpeedMs is not { } ms) return;
         var top = ship.Hull.TopSpeedKmS;
         var s = ms / 1000;
-        if (!order.Override && s > top) notes.Add("speed_capped_at_top_speed");
-        else if (order.Override && s > top * OverrideMaxFactor) notes.Add("speed_capped_at_override_limit");
-        if (order is OrbitOrder o && s > OrbitSpeedLimit(ship, o.RadiusKm)) notes.Add("orbit_speed_limited_by_acceleration");
+        // Over a limit by more than rounding: a MAX speed (INC-012) sits exactly on one after the m/s round trip.
+        static bool Over(double s, double limit) => s > limit * (1 + 1e-9);
+        if (!order.Override && Over(s, top)) notes.Add("speed_capped_at_top_speed");
+        else if (order.Override && Over(s, top * OverrideMaxFactor)) notes.Add("speed_capped_at_override_limit");
+        if (order is OrbitOrder o && Over(s, OrbitSpeedLimit(ship, o.RadiusKm))) notes.Add("orbit_speed_limited_by_acceleration");
     }
 
     /// <summary>The speed an order flies at, in km/s, after the hull's limits.</summary>
@@ -181,6 +185,17 @@ public static class NavEngine
         var safe = SafeRadiusKm(sys, ship, target);
         var centre = Math.Max(safe, s * s / (OrbitDefaultAccelFraction * ship.Hull.AccelerationKmS2));
         return new OrbitOrder(target, centre, seed) { SpeedMs = speedMs, GivenKm = centre - safe, RadiusFromSpeed = true };
+    }
+
+    /// <summary>
+    /// MAX speed (INC-012), in m/s, for an order: the hull's top speed, or the override limit with
+    /// <paramref name="overrideLimit"/>; for an orbit, no faster than the drive can hold at its radius.
+    /// </summary>
+    public static double MaxSpeedMs(ShipState ship, NavOrder? order, bool overrideLimit)
+    {
+        var cap = ship.Hull.TopSpeedKmS * (overrideLimit ? OverrideMaxFactor : 1);
+        if (order is OrbitOrder o) cap = Math.Min(cap, OrbitSpeedLimit(ship, o.RadiusKm));
+        return cap * 1000;
     }
 
     /// <summary>A range given from the safe radius, as a distance between centres.</summary>
@@ -251,7 +266,7 @@ public static class NavEngine
                 ship.Order = r.Order;
                 break;
             case ChangeSpeed c when ship.Order is not null:
-                ship.Order = ship.Order with { SpeedMs = c.SpeedMs, Override = c.Override };
+                ship.Order = ship.Order with { SpeedMs = c.SpeedMs, Override = c.Override, SpeedMax = c.Max };
                 break;
         }
         ship.Pending = null;
