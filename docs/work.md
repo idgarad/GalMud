@@ -19,6 +19,46 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
 - **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
 
+## INC-018 · A regression suite for every command
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "every command should have unit tests we can run in the homeworld environment", then "Yes, set that up as the next increment" for the agent's proposal: a guard that fails when a command has no test, a test for every error a MAN page documents, and live checks for the Test environment kept in the repository.
+
+**Acceptance criteria**
+1. **Guard (T95).** A test fails if any command (every MAN page name and alias) has no test marked as covering it, or any error code a MAN page lists has no test marked as covering it for that page. Marks are a `[Covers("<command>", "<code>"...)]` attribute on the test, and a mark may only name commands and codes the manual has. Documented errors that no command can produce are listed in the guard with their reason, and reported to the lead.
+2. **Command suite (T96).** One test per MAN page, each against a fresh home system on the real server. Each runs every command word on the page successfully, and produces every documented error it covers.
+3. **Live checks.** `tests/live/` holds scripts that fly real scenarios on a running Development or Test server, refusing any server not on this machine (the test password is public). The first is the WARPTO AT 0m tour (`warp-tour.ps1`).
+4. **Docs.** The server README says how to run the suite and the live checks. MAN pages match what the commands do.
+
+**Excluded.** Errors that are not on any MAN page (`not_permitted`, `order_refused`, `ship_not_active`, `unknown_command`). Their own tests stay as they are.
+
+**Result (2026-12-10)**
+- **Guard (T95):** `CoversAttribute`, and `Inc018GuardTests`, which reads each MAN page's "Errors:" section in both page formats.
+  - **Today it covers** all 26 command names and every documented error. The three exemptions (for the lead) are `invalid_destination` on ORBIT, APPROACH and KEEP RANGE.
+  - **Those three can't happen:** `NavEngine.TargetUsable` refuses only the ship itself (which no name resolves to) or a range inside the safe radius (which the server always adds), so no command can produce them. Either drop them from those pages or keep them for future causes. The guard fails if an exemption goes stale.
+- **Command suite (T96):** `Inc018CommandTests`, with 12 tests covering all 21 pages.
+  - Shortcuts, disclosed: `no_ex_charge` sets the charges cooling in the simulation instead of jumping three times, and `bookmark_limit` inserts 99 bookmarks in SQL, as T85 does.
+  - `in_transit` is real. A warp to the star (about 100 s in H-Space) has 11 orders refused in transit, with a HOLD left pending from the align phase for ENGAGE.
+- **Docs fixed by the suite:** MAN alert didn't list its `invalid_arguments` (`ALERT PURPLE`); it does now.
+- **Live check:** `tests/live/warp-tour.ps1`, the WARPTO AT 0m tour. It proves a jump by seeing H-Space, or by covering the distance faster than any sub-light speed. Short transits (500 km) last less than one poll, so the first run's harness wrongly failed those two legs. It refuses servers not on this machine.
+- **Mutation checks** (files restored):
+  - Removing the `no_ex_charge` mark made T95 fail: "WARPTO: error no_ex_charge has no test".
+  - Adding an undocumented error line to MAN where made T95 fail: "WHERE: error ship_lost has no test".
+- **Final run:** `dotnet build Server/GalMud.sln -c Release --no-incremental` gave 0 warnings and 0 errors (Release, because the agent's Test server held the Debug build). `dotnet test Server/GalMud.sln -c Release --logger "trx;LogFilePrefix=inc018" --results-directory Reports`: **client 33 of 33 and server 125 of 125 passed.** Results files: `Reports/inc018_net8.0_20261210074432.trx` and `…074600.trx` (local, git-ignored).
+- **Live tour on the Test server** (`Reports/live/warp-tour-20261210T073957.log`): **7 of 7 legs passed**, as TestUser1.
+  - The legs were the station, moon, planet, Gate A, Gate B, the star (104 s) and back to the planet (112 s).
+  - Every drop-out was at rest, 0.000 to 0.001 m from the reply's drop-out point, and 9.95 to 10.45 diameters clear of the safe radius. There were no collision-avoidance warnings while keeping station.
+  - **Observed, not changed:** the first leg left the planet for the station, which lies on the far side of the planet. Aligning, the ship accelerated toward the planet 1 km away, and collision avoidance engaged once. The jump went ahead normally. Aligning happens in normal space, so this is collision avoidance protecting the ship as designed. Whether the nav computer should align differently there is for the lead.
+
+**Test cases**
+
+| ID | Case | Expected |
+|---|---|---|
+| T95 | Guard over the MAN pages and the `[Covers]` marks | Every command and documented error covered, or listed as unreachable with a reason; marks only name documented errors |
+| T96 | One test per MAN page against a fresh home system | Each command word succeeds; each marked error is produced |
+| Live | `tests/live/warp-tour.ps1` on the Test server | Every leg passes |
+
+**Stop condition.** All tests pass including the guard, the live tour passes on the Test server, and the docs and handoff are updated.
+
 ## INC-017 · Warp drop-out margin and scatter
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, answering INC-016's first observation: "No lore wise we should be backing off the safe space. Perhaps we should also bake in a random jitter to the destination of some factor of the ship's collision bubble (basically x10 the diameter of the ship) on top of that. So if a ship is 20 meters wide then we add an additional 200 meters to the destination. This would allow a ship doing consecutive jumps to easily do alignment without risking drifting into the safe space." The lead's design answers:

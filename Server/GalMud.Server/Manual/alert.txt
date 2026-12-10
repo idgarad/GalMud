@@ -14,3 +14,6 @@ ALERT works even while the ship is in H-Space.
 
 Example:
   ALERT RED
+
+Errors:
+  invalid_arguments  Not GREEN, YELLOW or RED.

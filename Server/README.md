@@ -44,6 +44,18 @@ Requires Docker to be running. The tests start and remove their own PostgreSQL c
 dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=galmud" --results-directory Reports
 ```
 
+This is the regression suite: run it after every change. Each test that talks to the server registers a new account, so it plays on its own fresh home system. If a server you started from this checkout is running, it locks the Debug build: add `-c Release`.
+
+**Every command is covered** (INC-018). `Inc018CommandTests` has one test per MAN page that runs each command and produces the errors the page documents. Each test marks what it covers with `[Covers("<command>", "<error>", ...)]`. The guard T95 fails, naming what is missing, if a command or a documented error has no mark, or if a mark names an error its page does not list. So a new command, or a new error on a page, needs a test before the suite passes. Run just these with `--filter "FullyQualifiedName~Inc018"`. Errors no command can produce yet are listed, with the reason, in `Inc018GuardTests.Unreachable`.
+
+**Live checks** fly real scenarios on a running server, in real time, as a built-in test user. They are in `tests/live/` and write logs to `Reports/live/`. They refuse any server not on this machine, because the test password is public.
+
+```powershell
+.\launchserver.ps1 -Environment Test -Background
+.\tests\live\warp-tour.ps1            # WARPTO AT 0m to every body in turn, about 10 minutes
+.\launchserver.ps1 -Environment Test -Stop -Database
+```
+
 ## Protocol
 
 Connect a WebSocket to `/ws`. Each text message is one command, and each command gets exactly one JSON reply. Command words are case-insensitive. Quotes group words (`'The Dragon'`). Commands are limited to 4 KB. When the server stops (Ctrl+C, or the host shutting down), every connection is closed with status 1001 "going away" and the reason `Server shutting down.`; a client that does not answer the close within 2 s is cut off. Each player's system is released and saved as on a normal disconnect (INC-013).

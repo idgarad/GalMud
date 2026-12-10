@@ -1,6 +1,6 @@
 # Handoff
 
-Updated: 2026-12-10 (claude, after INC-017)
+Updated: 2026-12-10 (claude, after INC-018)
 
 ## State
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
@@ -24,6 +24,7 @@ Updated: 2026-12-10 (claude, after INC-017)
 - INC-015 (the Stellar Cartography view: the `ch1` feed with parents and radii; `chart` windows and `set_chart`; a 2D/3D log-radius system chart after GalaxyGen11's orbital chart; a System objects list) is VERIFIED and awaits acceptance. To see it headless: `.\launchclient.ps1 -Environment Test -As TestUser1 -Cli WHERE -Wait 3` (prints the chart scene); in the desktop client: `-View cartography`. The desktop chart has not been tried by hand. Candidates from it (top of docs/work.md): territory scale, shared sensor channels on the chart, the chart control in Navigation.
 - INC-016 (test: WARPTO AT 0m to every celestial body; T92 engine, T93 server) is VERIFIED and awaits acceptance. Every jump is valid. Two observations await the lead: departures from a safe radius that lean into the body engage collision avoidance once (station > moon, moon > planet, planet > Gate A), and Gate A > Gate B passes through Home I in H-Space.
 - INC-017 (every warp drops out 10 ship diameters short of its aim, scattered within 1 diameter; note `dropout_margin`) is VERIFIED and awaits acceptance. It resolves INC-016's collision-avoidance observation. Decided 2026-12-10: H-Space and J-Space pass through C-Space objects, so Gate A > Gate B crossing Home I is intended.
+- INC-018 (regression suite: guard T95 over MAN pages and `[Covers]` marks; one test per page, T96, in `Inc018CommandTests`; live checks in `tests/live/`, starting with `warp-tour.ps1`) is VERIFIED and awaits acceptance. **When adding a command or a documented error, add a covering test or T95 fails.** For the lead: `invalid_destination` on ORBIT, APPROACH and KEEP RANGE can't occur today (exempted in `Inc018GuardTests.Unreachable`); and aligning toward a target behind the body you're next to engages collision avoidance once.
 - The lead's lore for FTL now lives in GalaxyGen11 docs (calibration.md, exotic-matter.md, coupling-system.md), which supersede the older CX-013 numbers.
 - Open piloting question, with today's behaviour kept until decided: should yellow alert drop back to green after a flip and burn (today it stays)? Candidate: an Emergency stop button in the default layout.
 - Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), views and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.
