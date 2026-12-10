@@ -22,7 +22,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-021 · Views show the task at hand; lists stop flickering
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, from "it is very difficult to understand what we are in the middle of doing... Polling on the Grid Object panel flickers with updates so you have to try and sneak in a right click. We need to take some time on our views to get those cleaned up and usable." The lead chose two increments (this one, then the 3D local grid), the current leg for routes, and the approach: "defining a Banner Panel and filtering the information channel to display just the current order... treat this like an API" (product.md, Views).
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-10, from "it is very difficult to understand what we are in the middle of doing... Polling on the Grid Object panel flickers with updates so you have to try and sneak in a right click. We need to take some time on our views to get those cleaned up and usable." The lead chose two increments (this one, then the 3D local grid), the current leg for routes, and the approach: "defining a Banner Panel and filtering the information channel to display just the current order... treat this like an API" (product.md, Views).
 
 **Acceptance criteria**
 1. **The information is on a channel.** The nav feed and COURSE carry `orders`: the last 10 orders that took effect, newest first, each with the command that gave it, the order, how long ago, and whether it is active.
@@ -62,7 +62,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-020 · A regression script with a report
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "we should have a powershell script to run a regression test and produce a report."
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-10: "we should have a powershell script to run a regression test and produce a report."
 
 **Acceptance criteria**
 1. `regression.ps1` at the repository root runs the server and client suites and writes a Markdown report under `Reports/regression/<timestamp>/`, with the raw results beside it.
@@ -81,7 +81,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-019 · Aligning for a jump stays clear of the body ahead
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, answering INC-018's observation that aligning toward a target behind the nearby body engaged collision avoidance: "Remember we can jump from a standstill we just have to add transit time to the jump to account for the accelration while in H-Space."
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-10, answering INC-018's observation that aligning toward a target behind the nearby body engaged collision avoidance: "Remember we can jump from a standstill we just have to add transit time to the jump to account for the accelration while in H-Space."
 
 **Acceptance criteria**
 1. While a warp aligns, or ALIGN TO lines up, the speed the nav computer asks for toward any body is limited so the ship can always stop at that body's safe radius plus the drop-out margin (10 ship diameters). Speed along or away from the body is not limited.
@@ -107,7 +107,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-018 · A regression suite for every command
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "every command should have unit tests we can run in the homeworld environment", then "Yes, set that up as the next increment" for the agent's proposal: a guard that fails when a command has no test, a test for every error a MAN page documents, and live checks for the Test environment kept in the repository.
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-10: "every command should have unit tests we can run in the homeworld environment", then "Yes, set that up as the next increment" for the agent's proposal: a guard that fails when a command has no test, a test for every error a MAN page documents, and live checks for the Test environment kept in the repository.
 
 **Acceptance criteria**
 1. **Guard (T95).** A test fails if any command (every MAN page name and alias) has no test marked as covering it, or any error code a MAN page lists has no test marked as covering it for that page. Marks are a `[Covers("<command>", "<code>"...)]` attribute on the test, and a mark may only name commands and codes the manual has. Documented errors that no command can produce are listed in the guard with their reason, and reported to the lead.
@@ -147,7 +147,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-017 · Warp drop-out margin and scatter
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, answering INC-016's first observation: "No lore wise we should be backing off the safe space. Perhaps we should also bake in a random jitter to the destination of some factor of the ship's collision bubble (basically x10 the diameter of the ship) on top of that. So if a ship is 20 meters wide then we add an additional 200 meters to the destination. This would allow a ship doing consecutive jumps to easily do alignment without risking drifting into the safe space." The lead's design answers:
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-10, answering INC-016's first observation: "No lore wise we should be backing off the safe space. Perhaps we should also bake in a random jitter to the destination of some factor of the ship's collision bubble (basically x10 the diameter of the ship) on top of that. So if a ship is 20 meters wide then we add an additional 200 meters to the destination. This would allow a ship doing consecutive jumps to easily do alignment without risking drifting into the safe space." The lead's design answers:
 - Shape: "10x out, small scatter". Drop out 10 ship diameters short of the aim, then scatter uniformly within 1 diameter. The drop-out is always 9 to 11 diameters clear.
 - Scope: "Every warp". Objects (AT or default), bookmarks and points.
 
@@ -164,7 +164,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-016 · Test: WARPTO 0m to every celestial body
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "For a test case now we should do warpto 0m to all celestial objects listed to make sure they are all valid jumps." Celestial objects are the bodies LIST shows: the star, planet, moon, station and both gates. Ships and beacons are not included.
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-10: "For a test case now we should do warpto 0m to all celestial objects listed to make sure they are all valid jumps." Celestial objects are the bodies LIST shows: the star, planet, moon, station and both gates. Ships and beacons are not included.
 
 **Result (2026-12-10)**
 - **Tests added** (no game code changed):
@@ -188,7 +188,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-015 · Stellar Cartography view: the system chart
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "we need another view, Stellar Cartography. This will be our solar system scale information. While navigation is meant for local information, the Stellar Cartography will give us Territory to Solar System scale information." The lead's design answers:
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-10: "we need another view, Stellar Cartography. This will be our solar system scale information. While navigation is meant for local information, the Stellar Cartography will give us Territory to Solar System scale information." The lead's design answers:
 - Scope: "System now, territory later". Territory scale is a candidate (above).
 - Data: "That is Channel 1 data already for celestial objects. The solar system data would be an aggregate of any relevant feeds … It will depend on what channels we feed it." So the server publishes Channel 1 as a feed, and the view's layout combines the feeds the view declares.
 - Look: "We already have the general look of it established in GalaxyGen11 … we are starting to reconstruct the GalaxyGen11's Stellar Cartography capabilities into the client … The LUA should have the ability to either present the 2D or 3D view of the information." The model is GalaxyGen11's orbital chart (`app/wwwroot/chart.js`, `orbits`). It is centred on the star or on a chosen body, with log orbit radii, and drawn in plan (2D) or angled 3D that the pilot can rotate and zoom.
@@ -239,7 +239,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-014 · Bookmarks, more warp targets and ALIGN TO
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("Lets push forward now", then choosing "Bookmarks and ALIGN": navigation parity candidate 2). The lead's design answers:
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09 ("Lets push forward now", then choosing "Bookmarks and ALIGN": navigation parity candidate 2). The lead's design answers:
 - Ownership: "Per account": private, saved in the database, tied to its system, usable from any of the player's ships. Sharing comes later.
 - Creating: "Here, or a bearing/range": `BOOKMARK <name>` saves the ship's position; `BOOKMARK <name> B<deg> P<deg> R<distance>` saves a point at that bearing and range from the ship.
 - ALIGN: "Align only, no spin-up": ALIGN TO turns the ship and accelerates it along the line. The spin-up still happens at WARPTO.
@@ -293,7 +293,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-013 · Clean shutdown: evict sessions when the server stops
 
-**Status:** VERIFIED, awaiting acceptance. Requested by the project lead on 2026-12-09 (a defect seen on the Test server): "the server doesn't want to die if there is a client connected. The server should cleanly evict player sessions if it is shutting down. We should correct that now to make sure we have clean shutdowns."
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Requested by the project lead on 2026-12-09 (a defect seen on the Test server): "the server doesn't want to die if there is a client connected. The server should cleanly evict player sessions if it is shutting down. We should correct that now to make sure we have clean shutdowns."
 
 **Cause.** The session loop ended only when the client left (`RequestAborted`). The server's stopping signal never reached it, so shutdown waited on every connected session until the host's timeout. In the in-memory test host, the sessions were left running instead.
 
@@ -337,7 +337,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-012 · MIN and MAX for distances and speeds
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("Yes, INC-012 now"):
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09 ("Yes, INC-012 now"):
 - "for some command we likely need MIN and MAX for distances as context permits. For example Orbit AT 1km followed by a speed MAX"
 - "MIN will make more sense with distances, pretty much the same as 0m for a distance since we already compute the safe distances. For Speeds that might be relevant if we are orbiting a ship and have to go as slow as possible for a special scan but can't go too slow. It will make more sense later on. For example an orbit around a planet at a given distance might require a minimum speed to hold the orbit."
 
@@ -393,7 +393,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-011 · Right-click menus on objects, zero distances, ORBIT ATSPEED
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09:
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09:
 - The candidate "Context actions on objects", first slice: "if I right-click the delerict ship I should be able to select ORBIT, APPROACH, WARPTO, etc. with nested menu options like WARPTO->0m for example. Those would be defined ultimately by the client's LUA scripts." Authorized with "sure".
 - Zero distances: "Yes allow it."
 - "we should have a simple way to request an orbit radius based on the ship's targeted speed also. Perhaps changing the syntax to ORBIT ATDISTANCE and ORBIT ATSPEED might work better?"
@@ -464,7 +464,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-010 · Ranges from the safe boundary, with distance units
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09:
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09:
 - "Yes we should take into account the 'safe' radius of an object. Some very precision manuvers might measure distances in meters so we can properly do a KEEP RANGE 8m works."
 - The lead chose ranges measured from the safe boundary over ranges from the surface.
 
@@ -520,7 +520,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-009 · MAN: the in-game command manual
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("add a MAN command to get information on various commands with more detailed explanations so we can do things like MAN WARPTO").
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09 ("add a MAN command to get information on various commands with more detailed explanations so we can do things like MAN WARPTO").
 
 **Result (2026-12-09)**
 - **What was built:**
@@ -565,7 +565,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-008 · WARPTO: H-Space transit to an object
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("we need a WARPTO command to warp us to POIs"). The lead set the model (product.md, Piloting, H-Space transit):
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09 ("we need a WARPTO command to warp us to POIs"). The lead set the model (product.md, Piloting, H-Space transit):
 - align, gain speed and spin up, with entry at any speed;
 - no time scale in-system;
 - 3 cool-EX charges with their own cooldowns;
@@ -654,7 +654,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-007 · Flip and burn for emergencies only
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09.
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09.
 - Lead's decision: "flip and burn should be emergencies only or in response to the CAS."
 - Lead's choice for what counts as an emergency: a new EMERGENCY STOP command. ALL STOP and every other order brake on the thrusters only.
 - This answers the open question from INC-005: a planned GOTO does not flip and burn by choice. Whether yellow alert drops back after a flip stays open; it does not drop today.
@@ -696,7 +696,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-006 · Views and live feeds
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09.
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit e8aba5d (later changes are recorded with their own increments). Authorized by the project lead on 2026-12-09.
 - The lead asked for the client to be broken into views, with streaming data, and chose:
   - views are the renamed "screens";
   - the Navigation grid covers the local area around the ship;
