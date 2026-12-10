@@ -117,8 +117,10 @@ await using (session)
             case WindowKind.Text:
                 Console.WriteLine(window.Text);
                 break;
-            case WindowKind.List:
-                foreach (var item in window.Items) Console.WriteLine(item);
+            // Styled lines are marked (INC-021): "* " bold, "! " alert, "- " dim.
+            case WindowKind.List or WindowKind.Banner:
+                foreach (var item in window.Entries)
+                    Console.WriteLine(item.Style switch { "bold" => "* ", "alert" => "! ", "dim" => "- ", _ => "" } + item.Text);
                 break;
             case WindowKind.Plot when window.Plot is { } plot:
                 Console.WriteLine($"range {plot.RangeKm:0.#} km, {plot.Points.Count} points");

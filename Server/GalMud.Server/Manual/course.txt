@@ -19,5 +19,8 @@ Reports what the helm is doing now:
   warp         The warp under way: phase, spin-up left, whether the nose is
                aligned, and the time to drop-out.
   exCharges    Cool-EX charges ready, of the total, and when the next is.
+  orders       The last 10 orders that took effect, newest first: the
+               command that gave each, the order, how long ago, and which
+               one is active now. Kept while the system is active.
 
 The nav feed (SUBSCRIBE NAV) pushes the same report five times a second.

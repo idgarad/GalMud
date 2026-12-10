@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Primitives;
+using Avalonia.Controls.Templates;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -137,8 +138,9 @@ public sealed class MainWindow : Window
     private Control BuildView(LayoutView view)
     {
         var buttons = _session.Layout.Buttons.Where(b => b.View == view.Id).ToList();
-        var windows = _session.Layout.Windows.Where(w => w.View == view.Id).ToList();
-        if (buttons.Count == 0 && windows.Count == 0)
+        var windows = _session.Layout.Windows.Where(w => w.View == view.Id && w.Kind != WindowKind.Banner).ToList();
+        var banners = _session.Layout.Windows.Where(w => w.View == view.Id && w.Kind == WindowKind.Banner).ToList();
+        if (buttons.Count == 0 && windows.Count == 0 && banners.Count == 0)
             return new TextBlock
             {
                 Text = $"No systems report to the {view.Title} view yet.",
@@ -159,6 +161,13 @@ public sealed class MainWindow : Window
         foreach (var w in windows) grid.Children.Add(BuildWindow(w));
 
         var dock = new DockPanel();
+        // Banners first, across the top (INC-021), then the buttons, then the windows.
+        foreach (var banner in banners)
+        {
+            var strip = BuildBanner(banner);
+            DockPanel.SetDock(strip, Dock.Top);
+            dock.Children.Add(strip);
+        }
         DockPanel.SetDock(macros, Dock.Top);
         dock.Children.Add(macros);
         dock.Children.Add(grid);
@@ -211,21 +220,19 @@ public sealed class MainWindow : Window
         }
         else
         {
-            var items = new ObservableCollection<ListItem>(window.Entries);
-            window.Changed += w => Dispatcher.UIThread.Post(() =>
+            // Rows are updated in place, so the row under the pointer survives each push (INC-021).
+            var rows = new ObservableCollection<RowModel>();
+            LiveRows.Update(rows, window.Entries);
+            window.Changed += w => Dispatcher.UIThread.Post(() => LiveRows.Update(rows, w.Entries));
+            var list = new ListBox
             {
-                items.Clear();
-                foreach (var item in w.Entries) items.Add(item);
-            });
-            var list = new ListBox { ItemsSource = items, FontFamily = Mono, FontSize = 12 };
-            // Right-clicking a line about an object opens the menu the layout declares for its kind (INC-011).
+                ItemsSource = rows, FontFamily = Mono, FontSize = 12,
+                ItemTemplate = new FuncDataTemplate<RowModel>((_, _) => RowBlock()),
+            };
             list.ContextRequested += (_, e) =>
             {
-                if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is not ListItem line) return;
-                var entries = _session.Layout.MenuFor(line);
-                if (entries.Count == 0) return;
-                e.Handled = true;
-                new ContextMenu { ItemsSource = entries.Select(MenuItemFor).ToList() }.Open(list);
+                if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is not RowModel row) return;
+                if (OpenMenu(list, row.Item)) e.Handled = true;
             };
             // Lines are fixed-width columns: scroll sideways instead of cutting them off.
             ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Auto);
@@ -234,6 +241,72 @@ public sealed class MainWindow : Window
         var panel = Panel(window.Title, body);
         panel.Margin = new Thickness(0, 0, 6, 6);
         return panel;
+    }
+
+    /// <summary>
+    /// Opens the menu the layout declares for a line's object kind (INC-011). The line is taken when the menu opens,
+    /// so later pushes do not change what its commands refer to.
+    /// </summary>
+    private bool OpenMenu(Control owner, ListItem line)
+    {
+        var entries = _session.Layout.MenuFor(line);
+        if (entries.Count == 0) return false;
+        new ContextMenu { ItemsSource = entries.Select(MenuItemFor).ToList() }.Open(owner);
+        return true;
+    }
+
+    /// <summary>A banner (INC-021): its lines in a strip across the top of the view, sized to them.</summary>
+    private Control BuildBanner(LayoutWindow window)
+    {
+        var rows = new ObservableCollection<RowModel>();
+        LiveRows.Update(rows, window.Entries);
+        window.Changed += w => Dispatcher.UIThread.Post(() => LiveRows.Update(rows, w.Entries));
+        var lines = new ItemsControl { ItemsSource = rows, ItemTemplate = new FuncDataTemplate<RowModel>((_, _) => RowBlock(14)) };
+        lines.ContextRequested += (_, e) =>
+        {
+            if ((e.Source as Control)?.DataContext is RowModel row && OpenMenu(lines, row.Item)) e.Handled = true;
+        };
+        return new Border
+        {
+            Background = new SolidColorBrush(Color.FromArgb(40, 100, 149, 237)),
+            BorderBrush = Brushes.SteelBlue,
+            BorderThickness = new Thickness(0, 0, 0, 2),
+            Padding = new Thickness(8, 4),
+            Margin = new Thickness(0, 6, 0, 0),
+            Child = lines,
+        };
+    }
+
+    /// <summary>
+    /// The text of one row, in its line's style (INC-021): bold, dim, or alert (bold, in orange-red). It follows
+    /// its row as the row's line changes.
+    /// </summary>
+    private static TextBlock RowBlock(double fontSize = 12)
+    {
+        var block = new TextBlock { FontFamily = Mono, FontSize = fontSize };
+        RowModel? row = null;
+        void Apply()
+        {
+            if (row is null) return;
+            var item = row.Item;
+            block.Text = item.Text;
+            block.FontWeight = item.Style is "bold" or "alert" ? FontWeight.Bold : FontWeight.Normal;
+            block.Opacity = item.Style == "dim" ? 0.55 : 1;
+            if (item.Style == "alert") block.Foreground = Brushes.OrangeRed;
+            else block.ClearValue(TextBlock.ForegroundProperty);
+        }
+        void Changed(object? sender, System.ComponentModel.PropertyChangedEventArgs e) => Apply();
+        void Bind(RowModel? next)
+        {
+            if (row is not null) row.PropertyChanged -= Changed;
+            row = next;
+            if (row is not null) row.PropertyChanged += Changed;
+            Apply();
+        }
+        block.DataContextChanged += (_, _) => Bind(block.DataContext as RowModel);
+        block.DetachedFromVisualTree += (_, _) => { if (row is not null) row.PropertyChanged -= Changed; };
+        block.AttachedToVisualTree += (_, _) => Bind(block.DataContext as RowModel);
+        return block;
     }
 
     /// <summary>A menu item that sends its entry's command, as a button would, or opens its submenu.</summary>

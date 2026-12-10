@@ -17,7 +17,48 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - **Notes for that slice:** a menu command should use the object's stable `id` (e.g. `beacon:1`), not its LIST index, because indexes change as the ship moves. `0m` is refused today, since distances must be positive. Allowing zero would mean stopping right at the safe radius (EVE's "warp to 0"); that needs the lead's decision.
 - **Stellar Cartography, territory scale** (lead, 2026-12-10; from INC-015). Regions, sectors, systems and gate links, as in GalaxyGen11's atlas. It needs territory data (the ADR 001 import) or several systems to show.
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
+- **INC-022 (next, chosen by the lead 2026-12-10): the 3D local grid.** Navigation's local grid defaults to 3D (drag to rotate, wheel to zoom, a 2D toggle), with the current leg drawn: a line from the ship to its destination or target, the target highlighted. That needs the order's target as a channel id, without revealing an unidentified contact's ship id.
 - **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
+
+## INC-021 · Views show the task at hand; lists stop flickering
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, from "it is very difficult to understand what we are in the middle of doing... Polling on the Grid Object panel flickers with updates so you have to try and sneak in a right click. We need to take some time on our views to get those cleaned up and usable." The lead chose two increments (this one, then the 3D local grid), the current leg for routes, and the approach: "defining a Banner Panel and filtering the information channel to display just the current order... treat this like an API" (product.md, Views).
+
+**Acceptance criteria**
+1. **The information is on a channel.** The nav feed and COURSE carry `orders`: the last 10 orders that took effect, newest first, each with the command that gave it, the order, how long ago, and whether it is active.
+2. **A banner panel kind.** `window{ kind = "banner" }` is a strip of lines across the top of its view, above the buttons. It is filled by `set_items`, or by `set_text` with one line per text line, and its lines get object menus like a list's.
+3. **Line styles.** List and banner lines take `style = "bold" | "dim" | "alert"`; anything else stops the layout with a message naming the allowed values.
+4. **Lists don't flicker.** A push updates rows in place, adding or removing them only at the end, so the row under the pointer stays put and a right-click lands.
+5. **The default layout uses them.** A task banner on Command, Navigation, Stellar Cartography and Operations shows the current order in plain words with its phase and speed (bold), any order awaiting ENGAGE and collision avoidance (alert), and the two orders before (dim). Operations subscribes to the nav feed and lists the orders, the active one in bold.
+
+**Excluded.** The 3D local grid and the current leg on the plot (INC-022, next). Multi-leg routes. Showing the target's range in the banner: the order names its target only as the pilot typed it, and giving it a channel id must not reveal an unidentified contact's ship id. That is for INC-022.
+
+**Result (2026-12-10)**
+- **Server:** `ShipState.History` holds up to 10 `OrderRecord`s, written by `NavEngine.Engage`, the only place a ship's order changes. `CourseFields` publishes them as `orders`, so they appear in both COURSE and the nav feed. The history is in memory only: a system that freezes and thaws starts empty. The verb is the command that gave the order, so an order confirmed by ENGAGE is recorded as, for example, `orbit`. The Server README and MAN course document the field.
+- **Client API:**
+  - `WindowKind.Banner`, and `ListItem.Style`, which LayoutHost validates.
+  - `RowModel` and `LiveRows.Update` in Client.Core: each row keeps its object while its line changes.
+  - The desktop client draws banners as a strip above the view's buttons and renders styles: bold; dim at 55 % opacity; alert in bold orange-red.
+  - The CLI marks styles with `* `, `! ` and `- `.
+- **Default layout:** `task_<view>` banners on four views, an `orders` list in Operations, and `task_phrase`, which turns an order into words ("Orbit Home I at 50.0 km", "Warp to Gate A", "Hold position").
+- **Tests:**
+  - T98 (engine and server): history kept to 10; the order and time recorded; COURSE and NAV list them newest first, with the active one marked and a pending order left out.
+  - T99 (client): banner kind, styles and their validation, and the default layout's banners and order log from one nav push.
+  - T100 (client): rows are kept in place, and only the tail changes.
+- **Mutation checks** (files restored): clearing and refilling the rows made T100 fail; not recording history made both T98 tests fail.
+- **Final run:** `.\regression.ps1` gave **PASS**: server 129 of 129, client 36 of 36 (`Reports/regression/20261210T112416/report.md`).
+- **On the Test server** (CLI, as TestUser1): `ALERT RED`, `ORBIT 'Home I' AT 50km` put "* NOW: Orbit Home I at 50.0 km | approaching | 2 m/s" on all four task banners and "(active)" in the Operations order log. A second session, `WARPTO 'Gate A'` then `HOLD`, showed "NOW: Hold position" with "- before: Warp to Gate A (3 s ago)". The first session's orbit was gone, because the system froze between sessions (in-memory history, as above). The Test server and database were stopped afterwards.
+- **Not tried by hand:** the desktop client's banner and right-clicking during pushes. The rows are kept in place (T100), but whether the right-click now lands reliably needs the lead's eye.
+
+**Test cases**
+
+| ID | Case | Expected |
+|---|---|---|
+| T98 | Engine: orders engaged; server: ORBIT pending, ENGAGE, SPEED 50, HOLD, then COURSE and a NAV push | Up to 10 kept, oldest dropped; `orders` newest first (hold, speed, orbit), the active one marked, nothing for a pending order |
+| T99 | A banner and styled lines; a bad style; the default layout given one nav push | Banner lines and styles as set; a message naming the allowed styles; task banners on 4 views and the Operations log as specified |
+| T100 | Rows updated with the same count, fewer, then more | Same row objects; no collection change for the same count; changes only at the tail |
+
+**Stop condition.** The tests and the full suite pass, the default layout shows the task on the Test server, and the records are updated.
 
 ## INC-020 · A regression script with a report
 

@@ -5,13 +5,16 @@
 --
 -- API:
 --   view{ id = "...", feeds = { "nav", "grid" } }   -- views: command, navigation, cartography, tactical, engineering, operations
---   window{ id = "...", title = "...", kind = "text" | "list" | "plot" | "chart", view = "..." }   -- view defaults to command
+--   window{ id = "...", title = "...", kind = "text" | "list" | "plot" | "chart" | "banner", view = "..." }   -- view defaults to command
+--                                               -- banner: lines in a strip across the top of its view (INC-021)
 --   button{ label = "...", command = "...", view = "..." }
 --   on("<cmd>", function(reply) ... end)       -- "*" receives every reply after its own handler
 --   on_feed("<feed>", function(msg) ... end)   -- pushed feed messages
 --   set_text("<window id>", "text")
---   set_items("<window id>", { "line 1", { text = "line 2", id = "beacon:1", kind = "beacon" } })
+--   set_items("<window id>", { "line 1", { text = "line 2", id = "beacon:1", kind = "beacon", style = "bold" } })
 --                                               -- a line with an id and kind gets that kind's menus
+--                                               -- style: "bold", "dim" or "alert" (INC-021); for lists and banners
+--                                               -- set_text on a banner sets one line per text line
 --   menu{ kind = "beacon" | { "planet", "moon" } | "*", items = {
 --     { label = "...", command = "WARPTO {id} AT 0m" },        -- {id}: the object's id
 --     { label = "...", items = { ... } } } }                  -- a submenu (up to 4 deep)
@@ -28,7 +31,14 @@
 view{ id = "command",    feeds = { "nav" } }
 view{ id = "navigation", feeds = { "nav", "grid" } }
 view{ id = "cartography", feeds = { "ch1", "nav" } }
--- Tactical, Engineering and Operations have no systems reporting yet.
+view{ id = "operations", feeds = { "nav" } }
+-- Tactical and Engineering have no systems reporting yet.
+
+-- The task at hand (INC-021): a banner at the top of each of these views, filled from the nav feed below.
+local TASK_VIEWS = { "command", "navigation", "cartography", "operations" }
+for _, v in ipairs(TASK_VIEWS) do
+  window{ id = "task_" .. v, title = "Task", kind = "banner", view = v }
+end
 
 -- Command: a high-level overview of the ship.
 window{ id = "ship",     title = "Ship",      kind = "text" }
@@ -63,6 +73,9 @@ window{ id = "system", title = "System objects",            kind = "list",  view
 
 button{ label = "Bookmarks", command = "BOOKMARKS", view = "cartography" }
 
+-- Operations: the ship's orders, newest first, from the nav feed (INC-021). Inventories, crew and supplies come later.
+window{ id = "orders", title = "Orders (newest first)", kind = "list", view = "operations" }
+
 -- Formatting -----------------------------------------------------------------------------------------
 
 local AU_KM = 149597870.7
@@ -93,6 +106,61 @@ local function describe_order(o)
   if o.speedMs then text = text .. string.format(", %.0f m/s", o.speedMs) end
   if o.override then text = text .. " OVERRIDE" end
   return text
+end
+
+-- An order in plain words, for the task banner and the order log (INC-021).
+local function task_phrase(o)
+  local t, target = o.type, o.target or "?"
+  if t == "orbit" then return "Orbit " .. target .. " at " .. range(o.radiusKm or 0) end
+  if t == "approach" then return "Approach " .. target .. (o.rangeKm and (" within " .. range(o.rangeKm)) or "") end
+  if t == "keep_range" then return "Keep " .. range(o.rangeKm or 0) .. " from " .. target end
+  if t == "goto" then return "Go to " .. (o.destination or "a point") end
+  if t == "hold" then return "Hold position" end
+  if t == "stop" then return "All stop" end
+  if t == "emergency_stop" then return "Emergency stop" end
+  if t == "warp" then
+    return "Warp to " .. target .. ((o.atKm and o.atKm > 0) and (" at " .. range(o.atKm)) or "")
+  end
+  if t == "align" then return "Align to " .. target end
+  return t
+end
+
+local function ago(s)
+  if s < 60 then return string.format("%.0f s ago", s) end
+  if s < 3600 then return string.format("%.0f min ago", s / 60) end
+  return string.format("%.1f h ago", s / 3600)
+end
+
+-- The banner: what the ship is doing now (bold), an order awaiting ENGAGE or collision avoidance (alert), and
+-- the two orders before (dim).
+local function task_lines(c)
+  local lines = {}
+  local now = "No orders"
+  if c.order then
+    now = string.format("NOW: %s  |  %s  |  %.0f m/s", task_phrase(c.order), (c.phase:gsub("_", " ")), c.speedMs)
+  end
+  if c.warp then
+    local w = c.warp
+    if w.phase == "in_transit" then
+      now = now .. string.format("  |  in H-Space, drop-out in %.1f s", w.transitLeftS)
+    else
+      now = now .. string.format("  |  spin-up %.1f s, %s", w.spinupLeftS, w.aligned and "aligned" or "turning")
+    end
+  end
+  lines[1] = { text = now, style = c.order and "bold" or "dim" }
+  if c.pending then
+    lines[#lines + 1] = { style = "alert", text = string.format("AWAITING ENGAGE: %s  (lapses in %.0f s)",
+      task_phrase(c.pending.order), c.pending.expiresInS) }
+  end
+  if c.cas.engaged then lines[#lines + 1] = { text = "COLLISION AVOIDANCE ACTIVE", style = "alert" } end
+  local before = 0
+  for _, h in ipairs(c.orders or {}) do
+    if not h.active and before < 2 then
+      before = before + 1
+      lines[#lines + 1] = { text = string.format("before: %s  (%s)", task_phrase(h.order), ago(h.agoS)), style = "dim" }
+    end
+  end
+  return lines
 end
 
 -- Shared by the COURSE reply and the nav feed, which carry the same fields.
@@ -381,6 +449,15 @@ on_feed("nav", function(m)
   local text = course_text(m)
   set_text("course", text)
   set_text("overview", text)
+  local task = task_lines(m)
+  for _, v in ipairs(TASK_VIEWS) do set_items("task_" .. v, task) end
+  local log = {}
+  for _, h in ipairs(m.orders or {}) do
+    log[#log + 1] = { text = string.format("%-12s %-9s %s%s", ago(h.agoS), h.verb, task_phrase(h.order), h.active and "   (active)" or ""),
+      style = h.active and "bold" or nil }
+  end
+  if #log == 0 then log[1] = { text = "No orders since this system became active.", style = "dim" } end
+  set_items("orders", log)
   local first = own_km == nil
   own_km = m.km
   show_chart()

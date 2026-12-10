@@ -11,6 +11,11 @@ public enum WindowKind
     Plot,
     /// <summary>A system chart in 2D or 3D, with log orbit radii (<see cref="ChartData"/>, INC-015).</summary>
     Chart,
+    /// <summary>
+    /// A strip of lines across the top of its view, above the buttons and the other windows (INC-021). It holds
+    /// lines like a list (set_items, or set_text for one line per text line), sized to its content.
+    /// </summary>
+    Banner,
 }
 
 /// <summary>
@@ -92,11 +97,15 @@ public sealed class LayoutWindow
 }
 
 /// <summary>
-/// One line of a list window (INC-011). <see cref="ObjectId"/> and <see cref="ObjectKind"/> tie it to a game
-/// object, which gives it the menus the layout declares for that kind.
+/// One line of a list or banner window (INC-011). <see cref="ObjectId"/> and <see cref="ObjectKind"/> tie it to a
+/// game object, which gives it the menus the layout declares for that kind. <see cref="Style"/> is one of
+/// <see cref="Styles"/>, or null for plain (INC-021).
 /// </summary>
-public sealed record ListItem(string Text, string? ObjectId = null, string? ObjectKind = null)
+public sealed record ListItem(string Text, string? ObjectId = null, string? ObjectKind = null, string? Style = null)
 {
+    /// <summary>The line styles a layout may use: emphasis, de-emphasis, and a warning.</summary>
+    public static readonly IReadOnlyList<string> Styles = new[] { "bold", "dim", "alert" };
+
     public override string ToString() => Text;
 }
 

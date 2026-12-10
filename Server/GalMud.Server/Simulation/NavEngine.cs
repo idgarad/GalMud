@@ -308,6 +308,11 @@ public static class NavEngine
         ship.Pending = null;
         ship.Phase = InitialPhase(ship.Order);
         ship.Dirty = true;
+        if (ship.Order is not null)
+        {
+            ship.History.Add(new OrderRecord(action.Verb, ship.Order, sys.Time));
+            if (ship.History.Count > OrderRecord.Kept) ship.History.RemoveAt(0);
+        }
     }
 
     private static string InitialPhase(NavOrder? order) => order switch

@@ -525,6 +525,14 @@ public sealed class GameSession
                 total = ship.ExReadyAt.Length,
                 nextReadyInS = NavEngine.NextChargeInS(sys, ship),
             },
+            // The orders that took effect, newest first (INC-021). The active one is the ship's order now.
+            ["orders"] = Enumerable.Range(0, ship.History.Count).Select(i => ship.History[ship.History.Count - 1 - i]).Select(r => new
+            {
+                verb = r.Verb,
+                order = DescribeOrder(ship, r.Order),
+                agoS = sys.Time - r.AtS,
+                active = ReferenceEquals(r.Order, ship.Order),
+            }).ToList(),
         };
 
     // ------------------------------------------------------------------ feeds (INC-006, ADR 005)

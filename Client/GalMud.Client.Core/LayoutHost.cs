@@ -203,7 +203,7 @@ public sealed class LayoutHost : IDisposable
         view.Feeds = feeds.Distinct(StringComparer.Ordinal).ToList();
     }
 
-    // window{ id = "ship", title = "Ship", kind = "text" | "list" | "plot" | "chart", view = "command" }
+    // window{ id = "ship", title = "Ship", kind = "text" | "list" | "plot" | "chart" | "banner", view = "command" }
     private void DeclareWindow(LuaTable spec)
     {
         var id = RequiredString(spec, "id", "window");
@@ -215,7 +215,8 @@ public sealed class LayoutHost : IDisposable
             "list" => WindowKind.List,
             "plot" => WindowKind.Plot,
             "chart" => WindowKind.Chart,
-            _ => throw new ArgumentException($"window '{id}': kind must be \"text\", \"list\", \"plot\" or \"chart\", not \"{kindText}\""),
+            "banner" => WindowKind.Banner,
+            _ => throw new ArgumentException($"window '{id}': kind must be \"text\", \"list\", \"plot\", \"chart\" or \"banner\", not \"{kindText}\""),
         };
         _windows.Add(new LayoutWindow(id, spec["title"] as string ?? id, kind, ViewOf(spec["view"] as string, $"window '{id}'")));
     }
@@ -423,10 +424,18 @@ public sealed class LayoutHost : IDisposable
         _handlers[cmd] = handler;
     }
 
-    private void SetText(string id, object? text) =>
-        Window(id).SetText(Convert.ToString(text, CultureInfo.InvariantCulture) ?? "");
+    // A banner's text becomes its lines (INC-021).
+    private void SetText(string id, object? text)
+    {
+        var window = Window(id);
+        var value = Convert.ToString(text, CultureInfo.InvariantCulture) ?? "";
+        if (window.Kind == WindowKind.Banner)
+            window.SetItems(value.Length == 0 ? Array.Empty<ListItem>() : value.Split('\n').Select(l => new ListItem(l.TrimEnd('\r'))).ToList());
+        else
+            window.SetText(value);
+    }
 
-    // set_items("grid", { "a line", { text = "a line", id = "beacon:1", kind = "beacon" } })
+    // set_items("grid", { "a line", { text = "a line", id = "beacon:1", kind = "beacon", style = "bold" } })
     private void SetItems(string id, LuaTable? items)
     {
         var list = new List<ListItem>();
@@ -440,12 +449,21 @@ public sealed class LayoutHost : IDisposable
                         t["text"] is { } text ? Convert.ToString(text, CultureInfo.InvariantCulture) ?? ""
                             : throw new ArgumentException($"set_items('{id}'): an item table needs 'text'"),
                         t["id"] as string,
-                        t["kind"] as string)
+                        t["kind"] as string,
+                        StyleOf(t["style"], id))
                     : new ListItem(Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""));
             }
         }
         Window(id).SetItems(list);
     }
+
+    private static string? StyleOf(object? value, string window) => value switch
+    {
+        null => null,
+        string s when ListItem.Styles.Contains(s) => s,
+        _ => throw new ArgumentException(
+            $"set_items('{window}'): 'style' must be {string.Join(", ", ListItem.Styles.Select(x => $"\"{x}\""))} or nil, not {value}"),
+    };
 
     private LayoutWindow Window(string id) =>
         _windows.FirstOrDefault(w => w.Id == id) ?? throw new ArgumentException($"no window '{id}'");

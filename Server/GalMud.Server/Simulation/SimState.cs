@@ -35,6 +35,11 @@ public sealed class ShipState
     public string Phase { get; set; } = "idle";
 
     public PendingAction? Pending { get; set; }
+    /// <summary>
+    /// The orders that took effect, oldest first, at most <see cref="OrderRecord.Kept"/> (INC-021). Held in memory
+    /// only: a system that freezes and thaws starts with an empty history.
+    /// </summary>
+    public List<OrderRecord> History { get; } = new();
     /// <summary>Simulated time at which <see cref="Pending"/> lapses.</summary>
     public double PendingExpiresAt { get; set; }
 
@@ -93,4 +98,14 @@ public sealed class SystemState
         TargetKind.Point => 0,
         _ => Bodies.FirstOrDefault(b => b.Id == target.Id)?.RadiusKm ?? 0,
     };
+}
+
+/// <summary>
+/// An order as it took effect (INC-021): the command word that gave it (<c>orbit</c>, <c>speed</c>, <c>engage</c>'s
+/// verb and so on), the order as it then stood, and the simulated time.
+/// </summary>
+public sealed record OrderRecord(string Verb, NavOrder Order, double AtS)
+{
+    /// <summary>How many orders a ship's history keeps.</summary>
+    public const int Kept = 10;
 }
