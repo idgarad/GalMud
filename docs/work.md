@@ -25,6 +25,10 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
     - A general log panel kind in the layout API, which the default layout puts in Operations.
   - **Several channels into one panel** (lead): the panel names its source channels and a filter, and merges their events in time order. For example, HITs and MISSes from the missile and gun channels, drones left out. Events on every channel need a common envelope: channel, time, type, then their own fields.
   - **Caveat:** a home system is frozen while its player is away, so until territory events or crew exist, the log will mostly be empty.
+- **Device channels and their specifications** (lead, 2026-12-10; for when ships are fitted). Each module or device on a ship opens its own channel automatically when it is fitted. Its entries follow the specification for its kind of device, for example a turret's angle of fire, temperature and heat generation. What it needs:
+  - A published specification for each kind of device: fields, units and a version, for example as JSON Schema, so that players' own layouts can rely on them.
+  - A way to find what's available: the ship's channels, the device each comes from, and its specification and version, for example a CHANNELS command.
+  - The common event envelope (channel, time, type) on every device channel, so panels can merge channels.
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
 - **INC-023 (next, chosen by the lead 2026-12-10): the 3D local grid.** Navigation's local grid defaults to 3D (drag to rotate, wheel to zoom, a 2D toggle), with the current leg drawn: a line from the ship to its destination or target, the target highlighted. That needs the order's target as a channel id, without revealing an unidentified contact's ship id.
 - **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
