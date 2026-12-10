@@ -43,3 +43,4 @@ Updated: 2026-12-10 (claude, after INC-016)
 - .ai/archive/claude/20261209T195205-inc013-shutdown.jsonl.gz covers INC-012 verification and INC-013 (clean shutdown) (email redacted; full transcript up to the archive point, overlapping the INC-012 archive).
 - .ai/archive/claude/20261209T202242-inc014-bookmarks-align.jsonl.gz covers INC-014 (email redacted; full transcript, overlapping the earlier archives).
 - .ai/archive/claude/20261210T063943-inc015-stellar-cartography.md.gz covers INC-015 (email redacted; full transcript, overlapping the earlier archives; saved from stdin, so it has a .md name but holds JSONL).
+- .ai/archive/claude/20261210T070341-inc016-warp-zero-test.md.gz covers INC-016 (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
