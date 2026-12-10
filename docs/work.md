@@ -33,7 +33,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
     - **The mount:** `MOUNT_01`.
     - **The mount and the device:** `m01_50mmHRG`, for a 50 mm Heavy Rail Gun in Mount 01.
   - **The two aliases bind differently, which is useful.**
-    - `MOUNT_01` means whatever is in that mount. A layout bound to it survives a refit, but after a refit it may receive a different kind of device. So the channel's specification type must be checked, or the panel shown as unsupported.
+    - `MOUNT_01` means whatever is in that mount. A layout bound to it survives a refit, even to a different kind of device, and the mismatch is handled quietly (lead, 2026-12-10: "we ask and ignore as appropriate"). A panel asks for the fields it wants; a field the device does not have reads as not available (NA), never as an error. For example, the rate of fire of a Radar Booster in MOUNT_01 is NA. So the specifications must let a reader skip what it doesn't know and miss what isn't there, as with XML.
     - `m01_50mmHRG` means that particular gun in that mount. After a refit it simply goes quiet or disappears.
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
 - **INC-023 (next, chosen by the lead 2026-12-10): the 3D local grid.** Navigation's local grid defaults to 3D (drag to rotate, wheel to zoom, a 2D toggle), with the current leg drawn: a line from the ship to its destination or target, the target highlighted. That needs the order's target as a channel id, without revealing an unidentified contact's ship id.
