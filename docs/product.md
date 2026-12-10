@@ -90,6 +90,7 @@ The setting is the **Leviathan** universe. The lore explains the mechanics. Wher
   - **Operations:** inventories, crew counts, supplies and so on.
   - **Options:** non-diegetic client settings. It is not part of the ship, so it is never granted.
 - **The mapping of views to bridge roles is up to the player.** A view is implied to be a bridge station, and officers can move between stations.
+- **Object actions depend on the view (project lead, 2026-12-09; for when views are defined in Lua).** Objects in a view's lists get right-click actions, and which ones appear depends on the view and the kind of object. For example, a tactical view may offer LOCK and EWAR on a contact but no weapons fire, while a separate view holds the primary weapons. The menu offers only the functions the view permits. The server still checks every command against the issuer's grants, so a hidden action is a convenience, not the control.
 
 ### Views are granted, not ships (delegation)
 

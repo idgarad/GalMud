@@ -10,6 +10,10 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 5. **Routes and autopilot:** a destination several warps or jumps away, flown automatically. This needs more than one system.
 6. **Later, with other systems:** warping a fleet (delegation), interdiction (the lore has no numbers yet), cloaking, propulsion modules, EX drag, and H-Space terrain (compression that varies along the route).
 
+## Candidates: views (not authorized)
+
+- **Context actions on objects** (project lead, 2026-12-09; product.md, Views). Right-click actions on objects in a view's lists, filtered by the view's permitted functions and the object's kind: for example, LOCK and EWAR in one tactical view, primary weapons in another. Prerequisites: views defined in Lua with their permitted functions (the views-and-grants work), and LOCK, EWAR and weapons commands. Until grants exist, a layout could declare its menus, but the menus would not be a security boundary.
+
 ## INC-010 · Ranges from the safe boundary, with distance units
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09:
