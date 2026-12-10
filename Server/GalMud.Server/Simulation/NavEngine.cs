@@ -552,16 +552,40 @@ public static class NavEngine
             case OrbitOrder o:
                 return Orbit(sys, ship, o, s, dt);
             case WarpOrder w:
-                // Aligning: gain speed down the line. Dropped out: keep station at the arrival point.
+                // Aligning: gain speed down the line, as far as it is clear. Dropped out: keep station at the arrival point.
                 return w.Progress is { Arrived: true }
                     ? Toward(ship.PositionKm, w.Point, s, a)
-                    : (w.Point - ship.PositionKm).Normalized(ship.Facing) * s;
+                    : ClearAlongLine(sys, ship, (w.Point - ship.PositionKm).Normalized(ship.Facing) * s, a);
             case AlignOrder al:
-                // Gain speed down the line and keep going (INC-014).
-                return (al.Direction ?? ship.Facing) * s;
+                // Gain speed down the line and keep going (INC-014), as far as it is clear.
+                return ClearAlongLine(sys, ship, (al.Direction ?? ship.Facing) * s, a);
             default:
                 return Vec3.Zero;
         }
+    }
+
+    /// <summary>
+    /// Lining up for a jump (INC-019): the speed down the line is limited so the ship can always stop before any
+    /// body's safe space plus the drop-out margin. With a body close ahead the ship stays put and jumps from a
+    /// standstill; a jump from rest is valid, it only takes longer in H-Space (project lead, 2026-12-10). Only the
+    /// part of the velocity that closes on the body is limited, so a line that merely grazes a body still builds
+    /// speed; the limit is stricter than collision avoidance's, so collision avoidance has nothing to do.
+    /// </summary>
+    private static Vec3 ClearAlongLine(SystemState sys, ShipState ship, Vec3 want, double accel)
+    {
+        var margin = WarpBackoffDiameters * DiameterKm(ship);
+        foreach (var body in sys.Bodies)
+        {
+            var d = body.PositionKm - ship.PositionKm;
+            var dist = d.Length;
+            if (dist < 1e-12) continue;
+            var closing = Vec3.Dot(want, d / dist);
+            if (closing <= 0) continue;
+            var gap = dist - (body.RadiusKm + ship.Hull.CollisionRadiusKm + CasMarginKm + margin);
+            var allowed = ArrivalSpeed(gap, double.MaxValue, accel);
+            if (closing > allowed) want -= d / dist * (closing - allowed);
+        }
+        return want;
     }
 
     /// <summary>Velocity toward a point that can always brake in time: full speed far out, easing in close.</summary>

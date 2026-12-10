@@ -19,6 +19,32 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
 - **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
 
+## INC-019 · Aligning for a jump stays clear of the body ahead
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, answering INC-018's observation that aligning toward a target behind the nearby body engaged collision avoidance: "Remember we can jump from a standstill we just have to add transit time to the jump to account for the accelration while in H-Space."
+
+**Acceptance criteria**
+1. While a warp aligns, or ALIGN TO lines up, the speed the nav computer asks for toward any body is limited so the ship can always stop at that body's safe radius plus the drop-out margin (10 ship diameters). Speed along or away from the body is not limited.
+2. With a body close ahead, the ship turns and spins up without closing, enters H-Space at about 0 km/s, and the transit takes the kinematic time from rest (`TransitTimeS(distance, 0, hull)`). Collision avoidance never acts.
+3. On a clear line, the ship still builds speed while aligning, as before.
+
+**Result (2026-12-10)**
+- `NavEngine.ClearAlongLine`, used by `Desired` for an aligning WARPTO and for ALIGN TO. For each body the ship is closing on, it removes the part of the closing speed above `ArrivalSpeed(gap)`, where the gap runs to the safe radius plus the drop-out margin. Removing only that part, not scaling the whole velocity, matters: the drop-out scatter can tilt a clear line slightly toward a body the ship is parked beside, and scaling then stopped the ship entirely (found by T97's clear-line case).
+- **T97** (`Inc019EngineTests`, 2 tests): parked at the margin with the target straight through the planet, the warp enters H-Space at 0 m/s, never comes inside the margin, takes `TransitTimeS` from rest, and has no collision-avoidance warnings. Parked 5 km out, it never comes inside the margin either. Toward a target off to the side it still enters at speed. ALIGN TO the far target turns the ship without moving it.
+- **Mutation check:** with the limit removed, both T97 tests failed. The file was restored.
+- **Docs:** MAN warpto (the aligning phase) and MAN align say the ship never gains speed toward an object it could not stop short of, and may jump from a standstill.
+- **Final run:** `dotnet test Server/GalMud.Server.Tests -c Release` and `dotnet test Client/GalMud.Client.Tests -c Release`: **server 127 of 127 and client 33 of 33 passed.**
+- **Live tour:** on the Test server, as TestUser1 (`Reports/live/warp-tour-20261210T075744.log`): **7 of 7 legs passed, with no collision-avoidance warning in flight on any leg.** The first leg, planet to station (behind the planet), is the one that engaged collision avoidance in INC-018. Every drop-out was at rest, 0.000 m from the reply's drop-out point, and 9.27 to 10.31 diameters clear. The Test server and its database were stopped afterwards.
+
+**Test cases**
+
+| ID | Case | Expected |
+|---|---|---|
+| T97 | Engine: WARPTO and ALIGN TO toward a target behind the planet the ship is parked beside; and toward one to the side | Behind: no closing, H-Space entry at 0, transit time from rest, no CAS. Side: entry at speed |
+| Live | `tests/live/warp-tour.ps1` on the Test server | Every leg passes; the first leg (planet > station, behind the planet) has no collision-avoidance warning |
+
+**Stop condition.** T97 and the full suite pass, the live tour passes on the Test server, and the records are updated.
+
 ## INC-018 · A regression suite for every command
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "every command should have unit tests we can run in the homeworld environment", then "Yes, set that up as the next increment" for the agent's proposal: a guard that fails when a command has no test, a test for every error a MAN page documents, and live checks for the Test environment kept in the repository.
@@ -33,8 +59,8 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 **Result (2026-12-10)**
 - **Guard (T95):** `CoversAttribute`, and `Inc018GuardTests`, which reads each MAN page's "Errors:" section in both page formats.
-  - **Today it covers** all 26 command names and every documented error. The three exemptions (for the lead) are `invalid_destination` on ORBIT, APPROACH and KEEP RANGE.
-  - **Those three can't happen:** `NavEngine.TargetUsable` refuses only the ship itself (which no name resolves to) or a range inside the safe radius (which the server always adds), so no command can produce them. Either drop them from those pages or keep them for future causes. The guard fails if an exemption goes stale.
+  - **Today it covers** all 26 command names and every documented error. The three exemptions are `invalid_destination` on ORBIT, APPROACH and KEEP RANGE.
+  - **Those three can't happen:** `NavEngine.TargetUsable` refuses only the ship itself (which no name resolves to) or a range inside the safe radius (which the server always adds), so no command can produce them. **Decided by the lead, 2026-12-10: "Keep just in case."** They stay on the pages and in the guard's exemptions. The guard fails if an exemption goes stale.
 - **Command suite (T96):** `Inc018CommandTests`, with 12 tests covering all 21 pages.
   - Shortcuts, disclosed: `no_ex_charge` sets the charges cooling in the simulation instead of jumping three times, and `bookmark_limit` inserts 99 bookmarks in SQL, as T85 does.
   - `in_transit` is real. A warp to the star (about 100 s in H-Space) has 11 orders refused in transit, with a HOLD left pending from the align phase for ENGAGE.
@@ -47,7 +73,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 - **Live tour on the Test server** (`Reports/live/warp-tour-20261210T073957.log`): **7 of 7 legs passed**, as TestUser1.
   - The legs were the station, moon, planet, Gate A, Gate B, the star (104 s) and back to the planet (112 s).
   - Every drop-out was at rest, 0.000 to 0.001 m from the reply's drop-out point, and 9.95 to 10.45 diameters clear of the safe radius. There were no collision-avoidance warnings while keeping station.
-  - **Observed, not changed:** the first leg left the planet for the station, which lies on the far side of the planet. Aligning, the ship accelerated toward the planet 1 km away, and collision avoidance engaged once. The jump went ahead normally. Aligning happens in normal space, so this is collision avoidance protecting the ship as designed. Whether the nav computer should align differently there is for the lead.
+  - **Observed, not changed (fixed by INC-019):** the first leg left the planet for the station, which lies on the far side of the planet. Aligning, the ship accelerated toward the planet 1 km away, and collision avoidance engaged once. The jump went ahead normally. Aligning happens in normal space, so this is collision avoidance protecting the ship as designed. Whether the nav computer should align differently there is for the lead.
 
 **Test cases**
 

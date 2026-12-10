@@ -34,6 +34,7 @@ public sealed class Inc018GuardTests
         {
             // NavEngine.TargetUsable refuses only the ship itself (which no name resolves to) or a range inside the
             // safe radius (which the server always adds), so these orders are never refused as invalid destinations.
+            // Kept on the pages for future causes (project lead, 2026-12-10: "Keep just in case").
             [("ORBIT", "invalid_destination")] = "no target or range can make an orbit invalid today",
             [("APPROACH", "invalid_destination")] = "no target or range can make an approach invalid today",
             [("KEEP RANGE", "invalid_destination")] = "no target or range can make a range invalid today",

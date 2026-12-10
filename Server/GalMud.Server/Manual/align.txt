@@ -6,8 +6,9 @@ SEE ALSO: WARPTO, BOOKMARK, SPEED, COURSE
 Turns the ship's nose onto the line toward a target and accelerates along
 it, at the order's speed (top speed unless you give SPEED). The line is
 fixed when the order takes effect; the ship keeps flying along it until you
-give another order. Collision avoidance still steers around anything in the
-way.
+give another order. It never gains speed toward an object it could not stop
+short of: with one close ahead it turns and waits, ready to jump from a
+standstill. Collision avoidance still steers around anything in the way.
 
 The target can be an object, a bookmark, grid coordinates in km, or a
 bearing, pitch and range from the ship.

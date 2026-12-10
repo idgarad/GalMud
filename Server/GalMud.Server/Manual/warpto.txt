@@ -19,7 +19,10 @@ The warp has three phases. COURSE and the Navigation view show each:
               along the line while its exotic matter (EX) heats to operating
               temperature (the spin-up, 10 s on the tutorial hull). It enters
               H-Space once the spin-up is done and it is pointing within 5
-              degrees of the line.
+              degrees of the line. It never gains speed toward an object
+              it could not stop short of; with one close ahead it waits in
+              place and jumps from a standstill, and the transit takes
+              longer.
   in_transit  Inside H-Space the ship keeps accelerating to its top speed,
               then slows to drop out. The faster it was going when it entered,
               the shorter the trip: about 5 s to the planet from rest, a
