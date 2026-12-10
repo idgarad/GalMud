@@ -97,6 +97,12 @@ The setting is the **Leviathan** universe. The lore explains the mechanics. Wher
   - **Defining an item kind** (a 50 mm Heavy Rail Gun, say) defines its properties.
   - **Each property says whether it is static or derived/variable,** and can name helpers in the API that say how to show it. A variable property's definition gives its baseline: a rail gun's rate of fire is variable, and the definition states the baseline, not the current value.
   - **Items also have methods** that can be called through the API.
+- **Channels are fed by the ship's methods (project lead, 2026-12-10).** The ship and its devices have methods, and their results can be directed into channels. For example, GET POSITION returns a position in a chosen frame of reference:
+  - `GET POSITION TARGET1 BY SELF`: relative to the ship.
+  - `GET POSITION TARGET1 BY STAR1`: in system coordinates, the base coordinates the simulation uses.
+  - `GET POSITION TARGET1 BY CORE`: relative to the galactic core. This matters for fleet operations, such as gathering fleet members scattered across systems to jump to one system.
+
+  The conversions between frames happen under the hood.
 - **The reference views are generic defaults (project lead, 2026-12-10).** "I am sure players will think of some crazy self made views that are better for combat, exploration, etc." The API, meaning the channels, their specifications and the panel kinds, is the product; the default layout is one example of using it.
 - **Routes are shown as the current leg for now (project lead, 2026-12-10).** Until multi-leg routes exist (the routes and autopilot candidate), the task at hand is the current order, its target and progress, and any order awaiting ENGAGE.
 - **Command history lives on the server and outlasts a freeze (project lead, 2026-12-10).** "Command history should persist a freeze and that history should live server side anyway, that way someone reconnecting can see where they left off." Later, the crew will give a returning player a summary of the events that happened while they were logged off.

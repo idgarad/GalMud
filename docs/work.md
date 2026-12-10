@@ -25,6 +25,12 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
     - A general log panel kind in the layout API, which the default layout puts in Operations.
   - **Several channels into one panel** (lead): the panel names its source channels and a filter, and merges their events in time order. For example, HITs and MISSes from the missile and gun channels, drones left out. Events on every channel need a common envelope: channel, time, type, then their own fields.
   - **Caveat:** a home system is frozen while its player is away, so until territory events or crew exist, the log will mostly be empty.
+- **GET POSITION <target> BY <frame>** (lead, 2026-12-10). The first ship method in the item model, for the tutorial ship. It returns a target's position relative to SELF, a star (system coordinates) or CORE (the galactic core). The agent's notes for when it is shaped:
+  - **It generalises what exists.** WHERE already reports the ship's fix in frame `star`. The grid feed already gives `relKm`, bearing and pitch: positions BY SELF.
+  - **A feed is a method directed into a channel.** The nav feed is already, in effect, COURSE called five times a second and pushed. A general rule would let a view direct any method's result into a channel at a rate.
+  - **The answer is only what the ship knows.** A target's position comes from Channel 1, sensors or a fleet channel, with its source and fidelity. It is never the server's truth about an object the ship can't see.
+  - **CORE needs galactic coordinates,** which systems don't have yet (the `systems` table has only an id, campaign and name). GalaxyGen11 has them, so this waits for the territory import (ADR 001).
+  - **Precision across the galaxy:** a single double in km resolves only to about 100 km at galactic distances. Positions should be kept as a system plus local km, and combined only when converting, never as one large number.
 - **Device channels and their specifications** (lead, 2026-12-10; for when ships are fitted). Each module or device on a ship opens its own channel automatically when it is fitted. Its entries follow the specification for its kind of device, for example a turret's angle of fire, temperature and heat generation. What it needs:
   - A published specification for each kind of device: fields, units and a version, for example as JSON Schema, so that players' own layouts can rely on them.
   - A way to find what's available: the ship's channels, the device each comes from, and its specification and version, for example a CHANNELS command.
