@@ -56,3 +56,4 @@ Updated: 2026-12-10 (claude, after INC-023)
 - .ai/archive/claude/20261210T100628-inc020-regression-script.md.gz covers INC-020, the regression script (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
 - .ai/archive/claude/20261210T112723-inc021-task-banner.md.gz covers INC-021 and the lead's direction that views are an API (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
 - .ai/archive/claude/20261210T115856-inc022-alerts-history.md.gz covers the acceptance of INC-006 to INC-021 and INC-022 (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
+- .ai/archive/claude/20261210T125322-inc023-channels.md.gz covers INC-023, the channel refactor (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
