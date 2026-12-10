@@ -13,6 +13,8 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 ## Candidates: views (not authorized)
 
 - **Context actions on objects** (project lead, 2026-12-09; product.md, Views). Right-click actions on objects in a view's lists, filtered by the view's permitted functions and the object's kind: for example, LOCK and EWAR in one tactical view, primary weapons in another. Prerequisites: views defined in Lua with their permitted functions (the views-and-grants work), and LOCK, EWAR and weapons commands. Until grants exist, a layout could declare its menus, but the menus would not be a security boundary.
+  - **First slice, for testing** (lead, 2026-12-09): right-clicking an object in a list (e.g. the derelict) offers ORBIT, APPROACH, KEEP RANGE, GOTO, WARPTO and so on, with nested choices such as WARPTO → 0m. The menus are defined in the client's Lua layout and send ordinary commands.
+  - **Notes for that slice:** a menu command should use the object's stable `id` (e.g. `beacon:1`), not its LIST index, because indexes change as the ship moves. `0m` is refused today, since distances must be positive. Allowing zero would mean stopping right at the safe radius (EVE's "warp to 0"); that needs the lead's decision.
 
 ## INC-010 · Ranges from the safe boundary, with distance units
 
