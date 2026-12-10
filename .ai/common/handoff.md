@@ -37,3 +37,4 @@ Updated: 2026-12-09 (claude, after INC-013)
 - .ai/archive/claude/20261209T173806-inc010-safe-radius.jsonl.gz covers INC-010 (safe-radius ranges, distance units) (email redacted; full transcript up to the archive point, overlapping the INC-009 archive).
 - .ai/archive/claude/20261209T185529-inc011-menus.jsonl.gz covers INC-011 (menus, zero distances, ORBIT ATSPEED) (email redacted; full transcript up to the archive point, overlapping the INC-010 archive).
 - .ai/archive/claude/20261209T193557-inc012-min-max.jsonl.gz covers INC-012 (MIN and MAX) up to the pending Test-server check (email redacted; full transcript up to the archive point, overlapping the INC-011 archive).
+- .ai/archive/claude/20261209T195205-inc013-shutdown.jsonl.gz covers INC-012 verification and INC-013 (clean shutdown) (email redacted; full transcript up to the archive point, overlapping the INC-012 archive).
