@@ -1,6 +1,6 @@
 # Handoff
 
-Updated: 2026-12-10 (claude, after INC-019)
+Updated: 2026-12-10 (claude, after INC-020)
 
 ## State
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
@@ -26,6 +26,7 @@ Updated: 2026-12-10 (claude, after INC-019)
 - INC-017 (every warp drops out 10 ship diameters short of its aim, scattered within 1 diameter; note `dropout_margin`) is VERIFIED and awaits acceptance. It resolves INC-016's collision-avoidance observation. Decided 2026-12-10: H-Space and J-Space pass through C-Space objects, so Gate A > Gate B crossing Home I is intended.
 - INC-018 (regression suite: guard T95 over MAN pages and `[Covers]` marks; one test per page, T96, in `Inc018CommandTests`; live checks in `tests/live/`, starting with `warp-tour.ps1`) is VERIFIED and awaits acceptance. **When adding a command or a documented error, add a covering test or T95 fails.** `invalid_destination` on ORBIT, APPROACH and KEEP RANGE can't occur today; the lead decided to keep it on those pages (exempted in `Inc018GuardTests.Unreachable`).
 - INC-019 (aligning for a jump never builds speed toward a body it could not stop short of; with one close ahead the ship jumps from a standstill and the transit takes longer; `NavEngine.ClearAlongLine`, T97) is VERIFIED and awaits acceptance. It resolves INC-018's collision-avoidance observation.
+- INC-020 (`regression.ps1`: both suites plus, with `-Live`, the live checks on a Test server; report at `Reports/regression/<timestamp>/report.md`) is VERIFIED and awaits acceptance. Use it as the regression check after each increment.
 - The lead's lore for FTL now lives in GalaxyGen11 docs (calibration.md, exotic-matter.md, coupling-system.md), which supersede the older CX-013 numbers.
 - Open piloting question, with today's behaviour kept until decided: should yellow alert drop back to green after a flip and burn (today it stays)? Candidate: an Emergency stop button in the default layout.
 - Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), views and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.

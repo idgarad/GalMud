@@ -19,6 +19,25 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
 - **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
 
+## INC-020 · A regression script with a report
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "we should have a powershell script to run a regression test and produce a report."
+
+**Acceptance criteria**
+1. `regression.ps1` at the repository root runs the server and client suites and writes a Markdown report under `Reports/regression/<timestamp>/`, with the raw results beside it.
+2. The report gives the commit tested (and whether the tree had uncommitted changes), each suite's totals and result, every failed test with its message, and per command the tests that cover it (from the `[Covers]` marks) and whether they passed.
+3. `-Live` also runs every script in `tests/live/` against a Test server. It reuses a running one and leaves it running. Otherwise it starts one and stops it afterwards, with its database if it started that too.
+4. Results use the contract words: PASS, FAIL, BLOCKED (for example, Docker not running), NOT RUN. The exit code is 0 only if everything run passed.
+
+**Result (2026-12-10)**
+- `regression.ps1` (Windows PowerShell 5.1 compatible). Its options are `-Live`, `-Configuration` (Release by default) and `-Filter`. The Server README's Test section says how to use it.
+- **Filtered run:** `.\regression.ps1 -Filter "FullyQualifiedName~Inc019|FullyQualifiedName~T89"` gave PASS, server 2 of 2 and client 1 of 1. The report listed all 26 commands, each NOT RUN under the filter.
+- **Failure path:** with a T97 assertion broken on purpose, the run gave FAIL with exit 1, and the report showed the test's name and its assertion message. The client suite, which matched no tests, showed NOT RUN. This run found a crash on an empty TRX, which is now fixed. The test was restored.
+- **Full run with -Live:** `.\regression.ps1 -Live` gave **PASS** in 621 s (`Reports/regression/20261210T095550/report.md`). Server 127 of 127 and client 33 of 33 passed, all 26 commands PASS, and the live warp tour passed 7 of 7 legs with no collision-avoidance warning in flight. The script started the Test server and database and stopped both afterwards.
+  - **Defect found and fixed:** the first `-Live` run hung after starting the Test server. The launcher ran as a child PowerShell with its output piped, and the background server inherited the pipe, so it never closed. The launcher now runs in the script's own process, with its output going to a log file. The hung run was stopped, and the Test server it had started was stopped too.
+
+**Stop condition.** A full run with `-Live` gives a PASS report, the README says how to use it, and the records are updated.
+
 ## INC-019 · Aligning for a jump stays clear of the body ahead
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, answering INC-018's observation that aligning toward a target behind the nearby body engaged collision avoidance: "Remember we can jump from a standstill we just have to add transit time to the jump to account for the accelration while in H-Space."

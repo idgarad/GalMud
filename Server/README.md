@@ -40,6 +40,17 @@ The server listens on `http://127.0.0.1:5200` (loopback only; there is no TLS ye
 
 Requires Docker to be running. The tests start and remove their own PostgreSQL container.
 
+**To run the regression suite and get a report**, from the repository root:
+
+```powershell
+.\regression.ps1          # both suites, about 2 minutes
+.\regression.ps1 -Live    # ...and the live checks below, on a Test server it starts and stops (about 12 minutes more)
+```
+
+It writes `Reports/regression/<timestamp>/report.md`, with the TRX files and logs beside it. The report gives the commit tested, each suite's totals, every failure with its message, which tests cover each command and whether they passed, and each live check's result. It exits 1 unless everything it ran passed. `-Filter` passes a `dotnet test --filter`. It builds Release by default, so a running server doesn't block it. A Test server that is already running is used and left running.
+
+By hand:
+
 ```powershell
 dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=galmud" --results-directory Reports
 ```
