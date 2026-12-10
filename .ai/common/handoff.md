@@ -49,3 +49,4 @@ Updated: 2026-12-10 (claude, after INC-019)
 - .ai/archive/claude/20261210T070341-inc016-warp-zero-test.md.gz covers INC-016 (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
 - .ai/archive/claude/20261210T072531-inc017-dropout-margin.md.gz covers INC-017 (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
 - .ai/archive/claude/20261210T074904-inc018-regression-suite.md.gz covers the live warp tour and INC-018 (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
+- .ai/archive/claude/20261210T080641-inc019-standstill-jump.md.gz covers the lead's decisions on INC-018 and INC-019 (standstill jumps) (email redacted; full transcript, overlapping the earlier archives; .md name, JSONL content).
