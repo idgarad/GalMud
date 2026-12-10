@@ -72,6 +72,8 @@ public sealed class MainWindow : Window
         _url.Text = url.ToString();
         _log.ItemsSource = _logLines;
         _session.Log.Added += entry => Dispatcher.UIThread.Post(() => AppendLog(entry));
+        // The server can end the connection at any time, e.g. when it shuts down (INC-013).
+        _session.ConnectionClosed += () => Dispatcher.UIThread.Post(UpdateConnectionState);
 
         Content = BuildLayout();
         _session.Log.Add(LogKind.Client, layoutError ?? $"Layout loaded: {layoutPath}");

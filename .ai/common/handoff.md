@@ -1,6 +1,6 @@
 # Handoff
 
-Updated: 2026-12-09 (claude, INC-012 done, Test-server check pending)
+Updated: 2026-12-09 (claude, after INC-013)
 
 ## State
 - INC-001 (logon, WHERE, LIST) and INC-002 (passive SCAN) are ACCEPTED (2026-12-09).
@@ -18,7 +18,8 @@ Updated: 2026-12-09 (claude, INC-012 done, Test-server check pending)
 - INC-009 (MAN, the in-game manual: one page per command in `Server/GalMud.Server/Manual/`; `GameSession.Verbs` is the single list of command words, and T68 fails if a command has no page) is VERIFIED and awaits acceptance. When adding a command, add its word to `Verbs` and a page. INC-008 was revised before acceptance: WARPTO `AT` is now from the object's surface, with a nav-computer message (`messages` on order replies).
 - INC-010 (every range is measured beyond the target's safe radius, with the nav message `safe_radius_added`; distance units `8m`, `1.5km`, `2au`; arrival judged to 1 m) is VERIFIED and awaits acceptance. It settles the earlier question about ranges from the surface, and replaces INC-008's `radius_added`. Orders keep the typed range in `NavOrder.GivenKm`, and replies give `centreKm`. In the Test environment, LIST indexes and ids are per session (run LIST first in the same `-Cli` call), and `beacon:1` is the stable id of the home beacon.
 - INC-011 (right-click menus on list objects, declared in the layout's Lua with `menu{}` and `{id}`; zero distances; `ORBIT ATDISTANCE` / `AT` / `ATSPEED`) is VERIFIED and awaits acceptance. To test a menu headless: `.\launchclient.ps1 -Environment Test -As TestUser1 -Cli LIST, --pick, 'channel1:<line>:Warp to > 0 m'` (line numbers follow LIST's order; check them first). The desktop context menu has not been tried by hand.
-- INC-012 (MIN distance = 0; MAX speed resolved when the order is given (`speed_max`); MIN speed and MAX distance give `no_limit` until gravity or lock/weapon ranges supply them) is DONE / NOT VERIFIED. Tests pass in Release. The Test-server check (`ORBIT <beacon> AT 1km SPEED MAX`) is still to do: `launchserver.ps1` cannot rebuild while the lead's Development server runs from the Debug output. When the Development server is running, build and test with `-c Release`.
+- INC-012 (MIN distance = 0; MAX speed resolved when the order is given (`speed_max`); MIN speed and MAX distance give `no_limit` until gravity or lock/weapon ranges supply them) is VERIFIED and awaits acceptance. When the lead's Development server is running, it holds the Debug output: build and test with `-c Release` then.
+- INC-013 (clean shutdown: on stop, each session gets close 1001 "Server shutting down.", a 2 s grace, then its system is released and saved; the client reports the close at once) is VERIFIED and awaits acceptance. Candidates from it: a graceful `launchserver.ps1 -Stop` (today it kills the process); slow orbit entry when the ship comes in fast (about 7 minutes to settle from 100 m/s inbound, see INC-012's Result).
 - The lead's lore for FTL now lives in GalaxyGen11 docs (calibration.md, exotic-matter.md, coupling-system.md), which supersede the older CX-013 numbers.
 - Open piloting question, with today's behaviour kept until decided: should yellow alert drop back to green after a flip and burn (today it stays)? Candidate: an Emergency stop button in the default layout.
 - Other candidates: the tutorial continuation (directional scan, LIDAR); after that the console model (several devices per session, channel subscription, pushed messages, command IDs), views and grants, and doctrine scripting. Design is in docs/product.md and docs/architecture.md.

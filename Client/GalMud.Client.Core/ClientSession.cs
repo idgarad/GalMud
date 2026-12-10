@@ -65,6 +65,7 @@ public sealed class ClientSession : IAsyncDisposable
         await DisconnectAsync(log: false);
         _connection = connection;
         connection.Pushed += OnPushed;
+        connection.Closed += OnClosed;
         Log.Add(LogKind.Client, $"Connected to {description}.");
         return true;
     }
@@ -73,6 +74,7 @@ public sealed class ClientSession : IAsyncDisposable
     {
         if (_connection is null) return;
         _connection.Pushed -= OnPushed;
+        _connection.Closed -= OnClosed; // a disconnect the pilot asked for is logged below, not as a loss
         await _connection.DisposeAsync();
         _connection = null;
         if (log) Log.Add(LogKind.Client, "Disconnected.");
@@ -135,6 +137,15 @@ public sealed class ClientSession : IAsyncDisposable
         foreach (var error in errors)
             Log.Add(LogKind.Client, "Layout error: " + error);
         return reply;
+    }
+
+    /// <summary>The connection ended without the pilot asking (INC-013). Raised on the connection's reader thread.</summary>
+    public event Action? ConnectionClosed;
+
+    private void OnClosed(string reason)
+    {
+        Log.Add(LogKind.Client, reason);
+        ConnectionClosed?.Invoke();
     }
 
     private void OnPushed(string message)

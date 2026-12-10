@@ -16,9 +16,53 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - **First slice, for testing** (lead, 2026-12-09): right-clicking an object in a list (e.g. the derelict) offers ORBIT, APPROACH, KEEP RANGE, GOTO, WARPTO and so on, with nested choices such as WARPTO → 0m. The menus are defined in the client's Lua layout and send ordinary commands.
   - **Notes for that slice:** a menu command should use the object's stable `id` (e.g. `beacon:1`), not its LIST index, because indexes change as the ship moves. `0m` is refused today, since distances must be positive. Allowing zero would mean stopping right at the safe radius (EVE's "warp to 0"); that needs the lead's decision.
 
+## INC-013 · Clean shutdown: evict sessions when the server stops
+
+**Status:** VERIFIED, awaiting acceptance. Requested by the project lead on 2026-12-09 (a defect seen on the Test server): "the server doesn't want to die if there is a client connected. The server should cleanly evict player sessions if it is shutting down. We should correct that now to make sure we have clean shutdowns."
+
+**Cause.** The session loop ended only when the client left (`RequestAborted`). The server's stopping signal never reached it, so shutdown waited on every connected session until the host's timeout. In the in-memory test host, the sessions were left running instead.
+
+**Result (2026-12-09)**
+- **What was built:**
+  - `WebSocketEndpoint.HandleAsync` takes the host's `ApplicationStopping`.
+    - On it, a session stops its feeds and sends close 1001 with `ShutdownReason`. It drops commands that arrive after that, and ends when the client answers or `CloseGrace` (2 s) passes.
+    - It does not cancel the receive, because that aborts the socket before a close can be sent.
+    - The session then releases its system, as before.
+  - Client: `GameConnection` answers a server's close and raises `Closed` with the reason. `ClientSession` logs it at once and raises `ConnectionClosed`, which the desktop window uses to show itself disconnected.
+  - Docs: the server README (shutdown behavior; `-Stop` kills the process, so prefer Ctrl+C) and the client README.
+- **Tests:**
+  - T82 failed before the fix ("the pilot's connection was not closed") and passes after it.
+  - The test client and fake server learned to close and answer closes.
+  - Mutation check: a client that does not answer the server's close made T83 fail; the file was then restored.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc013" --results-directory Reports`: **client 28 of 28 and server 97 of 97 passed.** Results files: `Reports/inc013_net8.0_20261209195031.trx` and `…195134.trx` (local, git-ignored).
+- **Real Kestrel run** (Test database, galmud-cli as TestUser1 flying a GOTO with feeds):
+  - Method: a harness in the agent's scratch folder ran the server exe on its own hidden console and sent it a console Ctrl+C, then Ctrl+Break 10 s later. The Ctrl+C was ignored, because the server had been started in its own process group. .NET treats Ctrl+Break as a shutdown request too, so the timings below are measured from the Ctrl+Break.
+  - **Before the fix** (the previous commit, built in a temporary worktree, since removed): the server exited 30.3 s after the shutdown signal, the host's default timeout. The client was dropped without a close ("The remote party closed the WebSocket connection without completing the close handshake.").
+  - **After the fix:** the server exited about 0.1 s after the shutdown signal. The client logged "Server closed the connection: Server shutting down." at once, and the server log shows "Application is shutting down..." followed by "System 1 frozen."
+- **Limitations:**
+  - `launchserver.ps1 -Stop` still kills the process (`Stop-Process -Force`). That skips the eviction and the final save of up to 1 s of state. Making `-Stop` graceful on Windows needs a stop signal the script can send to a hidden process; this is a candidate.
+  - The desktop client's "not connected" display was not seen by hand; the event behind it is tested in T83.
+
+**Acceptance criteria**
+1. **Eviction.** When the server stops, each session stops taking commands and feeds. It sends a WebSocket close, 1001 "going away", with the reason "Server shutting down." A client that does not answer within 2 s is cut off.
+2. **State is kept.** Each evicted session releases its system as on a normal disconnect, so the last one out freezes and saves it before the host stops.
+3. **Prompt.** With players connected, including one whose client never reads, the server stops within 5 s.
+4. **Client.** The reference client answers the server's close, logs "Server closed the connection: Server shutting down." when it happens (not at the next command), and shows itself disconnected.
+
+**Excluded.** A shutdown warning broadcast or countdown to players. Reconnecting automatically.
+
+**Stop condition.** All tests pass. A real Kestrel server stops at once with a client connected. The docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T82 | 1–3 | Server: a pilot flying a GOTO with NAV subscribed and a silent connection; stop the host | Stops within 5 s; the pilot gets 1001 "Server shutting down."; the ship can log on again on a new server |
+| T83 | 4 | Client: the fake server closes with 1001 and a reason | The log shows the reason at once; the session is disconnected |
+
 ## INC-012 · MIN and MAX for distances and speeds
 
-**Status:** DONE / NOT VERIFIED: the Test-server check is not done yet (see Result). Authorized by the project lead on 2026-12-09 ("Yes, INC-012 now"):
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09 ("Yes, INC-012 now"):
 - "for some command we likely need MIN and MAX for distances as context permits. For example Orbit AT 1km followed by a speed MAX"
 - "MIN will make more sense with distances, pretty much the same as 0m for a distance since we already compute the safe distances. For Speeds that might be relevant if we are orbiting a ship and have to go as slow as possible for a special scan but can't go too slow. It will make more sense later on. For example an orbit around a planet at a given distance might require a minimum speed to hold the orbit."
 
@@ -42,7 +86,11 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - `dotnet build Server/GalMud.sln -c Release --no-incremental` gave 0 warnings and 0 errors.
   - `dotnet test Server/GalMud.sln -c Release --logger "trx;LogFilePrefix=inc012" --results-directory Reports`: **client 27 of 27 and server 96 of 96 passed.**
   - Results files: `Reports/inc012_net8.0_20261209193432.trx` and `…193535.trx` (local, git-ignored).
-- **Not done:** the Test-server check (`ORBIT <beacon> AT 1km SPEED MAX`). `launchserver.ps1` rebuilds the Debug output, which the running Development server (the lead's) holds open, and agents leave that server alone. It is to be run once the Development server is stopped.
+- **Real-host run** (Test environment, 2026-12-09, after the Development server had been stopped):
+  - `ORBIT beacon:1 AT 1km SPEED MAX` gave both nav messages and the order "at 1.0 km, 76 m/s". The ship reached `orbiting` at 76.5 m/s and held it, with 0 collision-avoidance warnings over the next minute.
+  - `SPEED MIN` and `KEEP RANGE beacon:1 MAX` gave `no_limit` with their messages.
+  - One collision-avoidance warning came while entering the orbit. Before this check the ship had been flying a GOTO, so it came in still moving. In the engine, the same entry from rest or at 100 m/s inbound gave none, so the warning was not reproduced.
+- **Observed, not changed:** the engine check also showed that entering a 1 km orbit at the default speed while coming in at 100 m/s overshoots to about 8 km. It settles into the orbit only after about 7 minutes, because the ship brakes on its thrusters only. This is existing orbit-entry behavior (INC-005, INC-007), not caused by this increment; it is a candidate for the lead.
 
 **Outcome.** A pilot can ask for the closest distance or the fastest speed an order allows without working out the number. The words are reserved where no limit exists yet.
 

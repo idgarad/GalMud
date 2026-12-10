@@ -10,7 +10,7 @@ The easy way, from the repo root (needs Docker; the script starts Docker Desktop
 .\launchserver.ps1                      # Development server in this terminal; Ctrl+C stops it
 .\launchserver.ps1 -Environment Test -Background
 .\launchserver.ps1 -Status              # every environment
-.\launchserver.ps1 -Stop [-Database]    # stop the server (and its database container)
+.\launchserver.ps1 -Stop [-Database]    # stop the server (and its database container); this kills the process, so prefer Ctrl+C for a clean stop
 .\launchserver.ps1 -ResetDatabase       # delete the environment's database and data (asks first)
 ```
 
@@ -46,7 +46,7 @@ dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=galmud" --results-dire
 
 ## Protocol
 
-Connect a WebSocket to `/ws`. Each text message is one command, and each command gets exactly one JSON reply. Command words are case-insensitive. Quotes group words (`'The Dragon'`). Commands are limited to 4 KB.
+Connect a WebSocket to `/ws`. Each text message is one command, and each command gets exactly one JSON reply. Command words are case-insensitive. Quotes group words (`'The Dragon'`). Commands are limited to 4 KB. When the server stops (Ctrl+C, or the host shutting down), every connection is closed with status 1001 "going away" and the reason `Server shutting down.`; a client that does not answer the close within 2 s is cut off. Each player's system is released and saved as on a normal disconnect (INC-013).
 
 | Command | Reply (when `ok` is true) |
 |---|---|

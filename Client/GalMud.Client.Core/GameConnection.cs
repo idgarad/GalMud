@@ -47,6 +47,12 @@ public sealed class GameConnection : IAsyncDisposable
     /// <summary>A pushed feed message, as received. Raised on the reader's thread, in arrival order.</summary>
     public event Action<string>? Pushed;
 
+    /// <summary>
+    /// The connection ended (INC-013): the server closed it, or reading failed. Raised once, on the reader's thread,
+    /// with a sentence saying why, e.g. "Server closed the connection: Server shutting down."
+    /// </summary>
+    public event Action<string>? Closed;
+
     public bool IsOpen => _socket.State == WebSocketState.Open && !_reader.IsCompleted;
 
     /// <summary>Sends one command and returns the server's reply text, unaltered.</summary>
@@ -87,8 +93,19 @@ public sealed class GameConnection : IAsyncDisposable
                 {
                     result = await _socket.ReceiveAsync(buffer, CancellationToken.None);
                     if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        // Answer the close, so the server need not wait for it (e.g. when it is shutting down).
+                        if (_socket.State == WebSocketState.CloseReceived)
+                        {
+                            using var answer = new CancellationTokenSource(TimeSpan.FromSeconds(2));
+                            try { await _socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, answer.Token); }
+                            catch (Exception ex) when (ex is WebSocketException or OperationCanceledException) { /* already gone */ }
+                        }
                         throw new WebSocketException(WebSocketError.ConnectionClosedPrematurely,
-                            $"Server closed the connection ({result.CloseStatus}: {result.CloseStatusDescription}).");
+                            string.IsNullOrEmpty(result.CloseStatusDescription)
+                                ? $"Server closed the connection ({result.CloseStatus})."
+                                : $"Server closed the connection: {result.CloseStatusDescription}");
+                    }
                     if (result.MessageType != WebSocketMessageType.Text)
                         throw new WebSocketException(WebSocketError.InvalidMessageType, "Server sent a non-text message.");
                     if (message.Length + result.Count > MaxReplyBytes)
@@ -108,6 +125,7 @@ public sealed class GameConnection : IAsyncDisposable
         finally
         {
             _replies.Writer.TryComplete(failure);
+            Closed?.Invoke(failure?.Message ?? "The connection closed.");
         }
     }
 

@@ -40,21 +40,35 @@ public sealed class FakeServer : IAsyncDisposable
     private async Task LoopAsync()
     {
         var buffer = new byte[64 * 1024];
-        while (_server.State == WebSocketState.Open)
+        while (_server.State is WebSocketState.Open or WebSocketState.CloseSent)
         {
             WebSocketReceiveResult r;
             try { r = await _server.ReceiveAsync(buffer, CancellationToken.None); }
             catch (Exception ex) when (ex is WebSocketException or IOException or ObjectDisposedException) { return; }
             if (r.MessageType == WebSocketMessageType.Close)
             {
-                // Complete the close handshake, as a real server does.
-                await _server.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
+                ClientClosed = true;
+                // Complete the close handshake, as a real server does; a close answering ours needs nothing more.
+                if (_server.State == WebSocketState.CloseReceived)
+                    await _server.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, "bye", CancellationToken.None);
                 return;
             }
             var command = Encoding.UTF8.GetString(buffer, 0, r.Count);
             lock (Received) Received.Add(command);
             foreach (var message in _messages(command)) await PushAsync(message);
         }
+    }
+
+    /// <summary>The client sent a close (its own, or an answer to <see cref="EvictAsync"/>).</summary>
+    public bool ClientClosed { get; private set; }
+
+    /// <summary>Closes the connection from the server's side, as a shutting-down server does, and waits (bounded) for the client's answer.</summary>
+    public async Task EvictAsync(WebSocketCloseStatus status, string reason)
+    {
+        await _send.WaitAsync();
+        try { await _server.CloseOutputAsync(status, reason, CancellationToken.None); }
+        finally { _send.Release(); }
+        await Task.WhenAny(_loop, Task.Delay(TimeSpan.FromSeconds(5)));
     }
 
     /// <summary>Sends one message to the client, unasked, as a feed push would be.</summary>

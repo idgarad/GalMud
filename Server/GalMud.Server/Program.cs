@@ -36,8 +36,8 @@ await TestUsers.SeedIfEnabledAsync(app.Configuration, app.Environment, app.Servi
 
 app.UseWebSockets();
 app.Map("/ws", (HttpContext context, AccountStore accounts, WorldStore world, SimulationHost sim, OrderPipeline orders,
-        ILogger<GameSession> logger) =>
-    WebSocketEndpoint.HandleAsync(context, new GameSession(accounts, world, sim, orders), logger));
+        ILogger<GameSession> logger, IHostApplicationLifetime lifetime) =>
+    WebSocketEndpoint.HandleAsync(context, new GameSession(accounts, world, sim, orders), logger, lifetime.ApplicationStopping));
 
 app.Run();
 

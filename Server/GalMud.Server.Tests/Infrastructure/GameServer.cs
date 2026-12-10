@@ -89,7 +89,15 @@ public sealed class GameClient : IAsyncDisposable
                 do
                 {
                     result = await _socket.ReceiveAsync(new ArraySegment<byte>(buffer, total, buffer.Length - total), CancellationToken.None);
-                    if (result.MessageType == WebSocketMessageType.Close) return;
+                    if (result.MessageType == WebSocketMessageType.Close)
+                    {
+                        // Record why, and answer the close, as a well-behaved client does.
+                        CloseStatus = result.CloseStatus;
+                        CloseDescription = result.CloseStatusDescription;
+                        if (_socket.State == WebSocketState.CloseReceived)
+                            await _socket.CloseOutputAsync(WebSocketCloseStatus.NormalClosure, null, CancellationToken.None);
+                        return;
+                    }
                     total += result.Count;
                 } while (!result.EndOfMessage);
 
@@ -108,6 +116,13 @@ public sealed class GameClient : IAsyncDisposable
             _feeds.Writer.TryComplete();
         }
     }
+
+    /// <summary>The status the server closed with, once it has.</summary>
+    public WebSocketCloseStatus? CloseStatus { get; private set; }
+    public string? CloseDescription { get; private set; }
+
+    /// <summary>Completes when the connection has closed.</summary>
+    public Task Closed => _reader;
 
     /// <summary>Sends one command and waits (bounded) for its reply. Feed messages in between are queued.</summary>
     /// <exception cref="TimeoutException">No reply within the timeout.</exception>
