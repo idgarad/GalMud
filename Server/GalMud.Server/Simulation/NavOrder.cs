@@ -105,6 +105,8 @@ public sealed record OrbitOrder(TargetRef Target, double RadiusKm, int Seed) : N
 {
     protected override string ReportName => "orbit";
     public OrbitPlane? Plane { get; init; }
+    /// <summary>ORBIT ATSPEED (INC-011): the radius was chosen for the requested speed, not given.</summary>
+    public bool RadiusFromSpeed { get; init; }
 }
 
 /// <summary>

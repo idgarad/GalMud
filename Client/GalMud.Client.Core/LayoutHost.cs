@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using LuaHookMask = KeraLua.LuaHookMask;
 using NLua;
 using NLua.Exceptions;
@@ -40,6 +41,16 @@ public sealed class LayoutHost : IDisposable
         ("engineering", "Engineering"), ("operations", "Operations"),
     };
 
+    /// <summary>The placeholder a menu command may use; it becomes the object's id.</summary>
+    public const string IdPlaceholder = "{id}";
+
+    /// <summary>How deep menus may nest.</summary>
+    public const int MaxMenuDepth = 4;
+
+    // An object id as the server gives it (body:2, beacon:1, contact:3). Only these go into commands.
+    private static readonly Regex PlainId = new("^[a-z]+:[0-9]+$", RegexOptions.CultureInvariant);
+    private static readonly Regex Placeholder = new(@"\{[^}]*\}", RegexOptions.CultureInvariant);
+
     private const int HookInstructionInterval = 10_000;
 
     private readonly Lua _lua = new();
@@ -48,6 +59,8 @@ public sealed class LayoutHost : IDisposable
     private TimeSpan _deadline = TimeSpan.MaxValue;
     private readonly List<LayoutWindow> _windows = new();
     private readonly List<MacroButton> _buttons = new();
+    // Declared menus: the kinds they apply to (null: every kind) and their entries, with {id} unfilled.
+    private readonly List<(HashSet<string>? Kinds, IReadOnlyList<MenuEntry> Items)> _menus = new();
     private readonly Dictionary<string, LuaFunction> _handlers = new(StringComparer.Ordinal);
     private readonly Dictionary<string, LuaFunction> _feedHandlers = new(StringComparer.Ordinal);
     private readonly List<LayoutView> _views = ViewIds.Select(v => new LayoutView(v.Id, v.Title)).ToList();
@@ -65,6 +78,7 @@ public sealed class LayoutHost : IDisposable
         _lua["on_feed"] = (Action<string, LuaFunction>)RegisterFeedHandler;
         _lua["set_plot"] = (Action<string, LuaTable?>)SetPlot;
         _lua["button"] = (Action<LuaTable>)DeclareButton;
+        _lua["menu"] = (Action<LuaTable>)DeclareMenu;
         _lua["on"] = (Action<string, LuaFunction>)RegisterHandler;
         _lua["set_text"] = (Action<string, object?>)SetText;
         _lua["set_items"] = (Action<string, LuaTable?>)SetItems;
@@ -211,6 +225,92 @@ public sealed class LayoutHost : IDisposable
         _buttons.Add(new MacroButton(label, RequiredString(spec, "command", "button"), ViewOf(spec["view"] as string, $"button '{label}'")));
     }
 
+    // menu{ kind = "beacon" | { "planet", "moon" } | "*", items = {
+    //   { label = "Warp to", items = { { label = "0 m", command = "WARPTO {id} AT 0m" } } } } }
+    private void DeclareMenu(LuaTable spec)
+    {
+        HashSet<string>? kinds = spec["kind"] switch
+        {
+            "*" => null,
+            string k when k.Length > 0 => new HashSet<string>(StringComparer.OrdinalIgnoreCase) { k },
+            LuaTable list => ArrayValues(list).Select(k => k as string is { Length: > 0 } s && s != "*" ? s
+                    : throw new ArgumentException("menu: each kind must be a name"))
+                .ToHashSet(StringComparer.OrdinalIgnoreCase),
+            _ => throw new ArgumentException("menu: 'kind' is required: a kind, a list of kinds, or \"*\" for every kind"),
+        };
+        if (kinds is { Count: 0 }) throw new ArgumentException("menu: 'kind' lists no kinds");
+        _menus.Add((kinds, MenuItems(spec["items"], "menu", 1)));
+    }
+
+    private static IReadOnlyList<MenuEntry> MenuItems(object? value, string where, int depth)
+    {
+        if (depth > MaxMenuDepth) throw new ArgumentException($"{where}: menus nest at most {MaxMenuDepth} deep");
+        if (value is not LuaTable table) throw new ArgumentException($"{where}: 'items' must be a list of entries");
+        var items = new List<MenuEntry>();
+        foreach (var item in ArrayValues(table))
+        {
+            if (item is not LuaTable entry) throw new ArgumentException($"{where}: each entry must be a table");
+            var label = RequiredString(entry, "label", $"{where}: an entry");
+            var at = $"{where} > '{label}'";
+            var command = entry["command"];
+            var sub = entry["items"];
+            if ((command is null) == (sub is null))
+                throw new ArgumentException($"{at}: give either 'command' or 'items'");
+            if (command is not null)
+            {
+                if (command is not string { Length: > 0 } c || c.Contains('\n') || c.Contains('\r'))
+                    throw new ArgumentException($"{at}: 'command' must be one line of text");
+                if (Placeholder.Matches(c).FirstOrDefault(m => m.Value != IdPlaceholder) is { } bad)
+                    throw new ArgumentException($"{at}: unknown placeholder {bad.Value} (only {IdPlaceholder})");
+                items.Add(new MenuEntry(label, c, Array.Empty<MenuEntry>()));
+            }
+            else
+            {
+                items.Add(new MenuEntry(label, null, MenuItems(sub, at, depth + 1)));
+            }
+        }
+        if (items.Count == 0) throw new ArgumentException($"{where}: 'items' is empty");
+        return items;
+    }
+
+    /// <summary>
+    /// The menu for a list line (INC-011): the entries of every menu declared for its object's kind, or for every
+    /// kind, in declaration order, with {id} filled in. Empty if the line has no object or its id is not a plain id.
+    /// </summary>
+    public IReadOnlyList<MenuEntry> MenuFor(ListItem item)
+    {
+        if (item.ObjectId is not { } id || !PlainId.IsMatch(id)) return Array.Empty<MenuEntry>();
+        var kind = item.ObjectKind ?? "";
+        return _menus.Where(m => m.Kinds is null || m.Kinds.Contains(kind))
+            .SelectMany(m => m.Items).Select(e => Fill(e, id)).ToList();
+    }
+
+    private static MenuEntry Fill(MenuEntry e, string id) =>
+        e with { Command = e.Command?.Replace(IdPlaceholder, id, StringComparison.Ordinal), Items = e.Items.Select(i => Fill(i, id)).ToList() };
+
+    /// <summary>
+    /// Finds a menu entry by path, for testing (galmud-cli --pick): <paramref name="line"/> is 1-based, and
+    /// <paramref name="path"/> is labels separated by '>', matched without case. Returns the command.
+    /// </summary>
+    /// <exception cref="ArgumentException">No such window, line or entry; the message lists what there is.</exception>
+    public string Pick(string windowId, int line, string path)
+    {
+        var window = Window(windowId);
+        if (line < 1 || line > window.Entries.Count)
+            throw new ArgumentException($"window '{windowId}' has {window.Entries.Count} lines, not line {line}");
+        var items = MenuFor(window.Entries[line - 1]);
+        if (items.Count == 0) throw new ArgumentException($"line {line} of '{windowId}' has no menu");
+        MenuEntry? entry = null;
+        foreach (var label in path.Split('>'))
+        {
+            entry = items.FirstOrDefault(e => string.Equals(e.Label, label.Trim(), StringComparison.OrdinalIgnoreCase))
+                ?? throw new ArgumentException($"no '{label.Trim()}' in the menu (there is: {string.Join(", ", items.Select(e => e.Label))})");
+            items = entry.Items;
+        }
+        return entry!.Command
+            ?? throw new ArgumentException($"'{entry.Label}' is a submenu (it has: {string.Join(", ", entry.Items.Select(e => e.Label))})");
+    }
+
     private static string ViewOf(string? id, string what)
     {
         id ??= DefaultView;
@@ -274,17 +374,23 @@ public sealed class LayoutHost : IDisposable
     private void SetText(string id, object? text) =>
         Window(id).SetText(Convert.ToString(text, CultureInfo.InvariantCulture) ?? "");
 
+    // set_items("grid", { "a line", { text = "a line", id = "beacon:1", kind = "beacon" } })
     private void SetItems(string id, LuaTable? items)
     {
-        var list = new List<string>();
+        var list = new List<ListItem>();
         if (items is not null)
         {
             // Array part in index order; non-integer keys are ignored.
-            var ordered = new SortedDictionary<long, string>();
-            foreach (KeyValuePair<object, object> kv in items)
-                if (kv.Key is long i)
-                    ordered[i] = Convert.ToString(kv.Value, CultureInfo.InvariantCulture) ?? "";
-            list.AddRange(ordered.Values);
+            foreach (var value in ArrayValues(items))
+            {
+                list.Add(value is LuaTable t
+                    ? new ListItem(
+                        t["text"] is { } text ? Convert.ToString(text, CultureInfo.InvariantCulture) ?? ""
+                            : throw new ArgumentException($"set_items('{id}'): an item table needs 'text'"),
+                        t["id"] as string,
+                        t["kind"] as string)
+                    : new ListItem(Convert.ToString(value, CultureInfo.InvariantCulture) ?? ""));
+            }
         }
         Window(id).SetItems(list);
     }

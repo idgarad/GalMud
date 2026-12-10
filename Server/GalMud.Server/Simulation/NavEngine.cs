@@ -94,7 +94,8 @@ public static class NavEngine
 
             case ReplaceOrder r:
                 if (!Valid(sys, ship, r.Order)) return PlanResult.Invalid;
-                if (r.Order.GivenKm is not null) notes.Add("safe_radius_added");
+                if (r.Order is OrbitOrder { RadiusFromSpeed: true }) notes.Add("orbit_radius_from_speed");
+                else if (r.Order.GivenKm is not null) notes.Add("safe_radius_added");
                 SpeedNotes(ship, r.Order, notes);
                 return new PlanResult(true, notes);
 
@@ -167,6 +168,20 @@ public static class NavEngine
     /// </summary>
     public static double SafeRadiusKm(SystemState sys, ShipState ship, TargetRef target) =>
         sys.RadiusOf(target) + ship.Hull.CollisionRadiusKm + CasMarginKm;
+
+    /// <summary>
+    /// ORBIT ATSPEED (INC-011): an orbit at the radius where <paramref name="speedMs"/> is the hull's default orbit
+    /// speed (the inverse of the default in <see cref="EffectiveSpeedKmS"/>), never inside the safe radius. A speed
+    /// over the hull's top speed sizes the orbit for the top speed; the order keeps the speed asked for, so the
+    /// usual speed notes apply.
+    /// </summary>
+    public static OrbitOrder OrbitAtSpeed(SystemState sys, ShipState ship, TargetRef target, double speedMs, int seed)
+    {
+        var s = Math.Min(speedMs / 1000, ship.Hull.TopSpeedKmS);
+        var safe = SafeRadiusKm(sys, ship, target);
+        var centre = Math.Max(safe, s * s / (OrbitDefaultAccelFraction * ship.Hull.AccelerationKmS2));
+        return new OrbitOrder(target, centre, seed) { SpeedMs = speedMs, GivenKm = centre - safe, RadiusFromSpeed = true };
+    }
 
     /// <summary>A range given from the safe radius, as a distance between centres.</summary>
     public static double FromSafeKm(SystemState sys, ShipState ship, TargetRef target, double givenKm) =>

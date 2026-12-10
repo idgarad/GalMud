@@ -169,6 +169,10 @@ public sealed class ClientSession : IAsyncDisposable
     /// <summary>Sends a macro button's command, exactly as the layout declared it.</summary>
     public Task PressAsync(MacroButton button, CancellationToken ct = default) => ExecuteAsync(button.Command, ct);
 
+    /// <summary>Sends a menu entry's command (INC-011), as the layout built it for the object. A submenu sends nothing.</summary>
+    public Task ChooseAsync(MenuEntry entry, CancellationToken ct = default) =>
+        entry.Command is { } command ? ExecuteAsync(command, ct) : Task.CompletedTask;
+
     public async ValueTask DisposeAsync()
     {
         await DisconnectAsync(log: false);

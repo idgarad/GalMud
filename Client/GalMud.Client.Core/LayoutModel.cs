@@ -53,7 +53,10 @@ public sealed class LayoutWindow
     /// <summary>A plot window's content; null until the layout sets it.</summary>
     public PlotData? Plot { get; private set; }
     public string Text { get; private set; } = "";
+    /// <summary>A list window's lines, as text.</summary>
     public IReadOnlyList<string> Items { get; private set; } = Array.Empty<string>();
+    /// <summary>A list window's lines, with the object each one is about, if any (INC-011).</summary>
+    public IReadOnlyList<ListItem> Entries { get; private set; } = Array.Empty<ListItem>();
 
     /// <summary>Raised after the text or items change, on the thread that changed them.</summary>
     public event Action<LayoutWindow>? Changed;
@@ -64,9 +67,10 @@ public sealed class LayoutWindow
         Changed?.Invoke(this);
     }
 
-    internal void SetItems(IReadOnlyList<string> items)
+    internal void SetItems(IReadOnlyList<ListItem> entries)
     {
-        Items = items;
+        Entries = entries;
+        Items = entries.Select(e => e.Text).ToList();
         Changed?.Invoke(this);
     }
 
@@ -76,6 +80,21 @@ public sealed class LayoutWindow
         Changed?.Invoke(this);
     }
 }
+
+/// <summary>
+/// One line of a list window (INC-011). <see cref="ObjectId"/> and <see cref="ObjectKind"/> tie it to a game
+/// object, which gives it the menus the layout declares for that kind.
+/// </summary>
+public sealed record ListItem(string Text, string? ObjectId = null, string? ObjectKind = null)
+{
+    public override string ToString() => Text;
+}
+
+/// <summary>
+/// An entry of an object's menu (INC-011): a command to send, with the object's id filled in, or a submenu.
+/// Exactly one of <see cref="Command"/> and a non-empty <see cref="Items"/>.
+/// </summary>
+public sealed record MenuEntry(string Label, string? Command, IReadOnlyList<MenuEntry> Items);
 
 /// <summary>A macro button: a label, the fixed command it sends, and the view it sits in.</summary>
 public sealed record MacroButton(string Label, string Command, string View = LayoutHost.DefaultView);

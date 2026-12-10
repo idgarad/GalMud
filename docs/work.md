@@ -16,6 +16,77 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - **First slice, for testing** (lead, 2026-12-09): right-clicking an object in a list (e.g. the derelict) offers ORBIT, APPROACH, KEEP RANGE, GOTO, WARPTO and so on, with nested choices such as WARPTO → 0m. The menus are defined in the client's Lua layout and send ordinary commands.
   - **Notes for that slice:** a menu command should use the object's stable `id` (e.g. `beacon:1`), not its LIST index, because indexes change as the ship moves. `0m` is refused today, since distances must be positive. Allowing zero would mean stopping right at the safe radius (EVE's "warp to 0"); that needs the lead's decision.
 
+## INC-011 · Right-click menus on objects, zero distances, ORBIT ATSPEED
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09:
+- The candidate "Context actions on objects", first slice: "if I right-click the delerict ship I should be able to select ORBIT, APPROACH, WARPTO, etc. with nested menu options like WARPTO->0m for example. Those would be defined ultimately by the client's LUA scripts." Authorized with "sure".
+- Zero distances: "Yes allow it."
+- "we should have a simple way to request an orbit radius based on the ship's targeted speed also. Perhaps changing the syntax to ORBIT ATDISTANCE and ORBIT ATSPEED might work better?"
+
+**Result (2026-12-09)**
+- **What was built:**
+  - Server:
+    - `TryDistanceKm` accepts 0.
+    - ORBIT parses `ATDISTANCE` or `AT`, and `ATSPEED`.
+    - `NavEngine.OrbitAtSpeed` sizes the orbit for the speed (`OrbitOrder.RadiusFromSpeed`), with the note `orbit_radius_from_speed` and its message.
+    - The general order usage text, which still said `<km>`, is now current.
+  - Client core:
+    - `ListItem`: lines tied to an object.
+    - `MenuEntry` and `menu{}`, validated at load.
+    - `LayoutHost.MenuFor` and `Pick`, and `ClientSession.ChooseAsync`.
+  - Desktop: a context menu on list lines.
+  - galmud-cli: `--pick`. The pick path separator is `>`, not `/`, because labels such as "100 m/s" contain `/` (T78 found this).
+  - Default layout: the Channel 1, Contacts and Grid lines carry their object, and one menu for every kind offers Orbit (At distance, At speed), Approach, Keep range, Go to and Warp to.
+  - Docs: MAN orbit and the range paragraph of five pages, the server and client READMEs, the layout's API notes, and the launchclient help.
+- **Tests changed:** T72 now accepts `0m` and `0`, and T73's zero case became `-8m`.
+- **Mutation checks** (each file restored afterwards):
+  - Dropping the plain-id guard in `MenuFor` made T77 fail.
+  - Sizing ATSPEED orbits with the wrong acceleration fraction made T76 fail (4 km expected, 2.22 got).
+  - Refusing 0 again made T72 (two cases) and T76 fail.
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc011" --results-directory Reports`: **client 26 of 26 and server 90 of 90 passed.** Results files: `Reports/inc011_net8.0_20261209185401.trx` and `…185504.trx` (local, git-ignored).
+- **Real-host run** (Test environment, galmud-cli as TestUser1, red alert):
+  - `--pick 'channel1:3:Warp to > 0 m'` on the derelict sent `WARPTO beacon:1 AT 0m` and dropped out with the nav message. LIST then gave the beacon at 0.3000000 km: the safe radius.
+  - `Orbit > At speed > 100 m/s` sent `ORBIT beacon:1 ATSPEED 100`: `centreKm` 4.0, `radiusKm` 3.7, with the speed message.
+  - A bad pick (`Orbit > At speeds`) printed "there is: At distance, At speed" and exited with 1.
+  - An earlier pick of the wrong line warped to the moon. That was the tester's mistake: the pick did what it was given.
+  - The Test server and database were then stopped.
+- **Limitations:**
+  - The desktop context menu was built and compiles, but was not opened by hand: no one right-clicked in the running app. The menus it shows come from the same `MenuFor` that T77 and T78 test.
+  - Menus are per kind of object and the same in every view. View-dependent menus wait for grants.
+  - Pick paths use line numbers, which follow the list's order and change as the ship moves. Run LIST and pick in the same call.
+
+**Outcome.** A pilot can right-click an object in a list and pick an order from nested menus, which the layout's Lua defines. Ranges can be zero (right at the safe radius), and an orbit can be asked for by speed.
+
+**Acceptance criteria**
+1. **Zero distances.** Every range (INC-010) may be 0: the order stops exactly at the safe radius. Negative distances are still `invalid_arguments`. KEEP RANGE 0m, WARPTO AT 0m and ORBIT ATDISTANCE 0m are flown without collision avoidance acting.
+2. **ORBIT by distance or by speed.**
+   - `ORBIT <target> ATDISTANCE <distance> [SPEED <m/s>]` is today's orbit. `AT` stays as a short form (JUDGMENT: keeps existing habits and scripts working).
+   - `ORBIT <target> ATSPEED <m/s>` orbits at the radius where that speed is the hull's default orbit speed, centre radius = v²/(0.5 × acceleration), and never inside the safe radius. A speed over the hull's top speed is capped, with the usual note.
+   - The reply's `notes` has `orbit_radius_from_speed`, and `messages` says "Setting orbit radius for the requested speed." It reports `radiusKm` (beyond the safe radius) and `centreKm` like any orbit.
+3. **Menus in the layout's Lua.**
+   - `set_items` accepts tables as well as strings: `{ text = ..., id = ..., kind = ... }` ties a line to an object.
+   - `menu{ kind = "beacon" | { ... } | "*", items = { ... } }` declares a menu for kinds of objects. An item is `{ label, command }` or `{ label, items }` (nested). A command may use `{id}`, which becomes the object's id (always an id, never a LIST index, because indexes change).
+   - A malformed menu stops the layout from loading. A line whose id is not a plain id (`word:number`) gets no menu.
+   - Menus only build commands for the pilot to send, like macro buttons. The server checks every command as before.
+4. **Clients.**
+   - Desktop: right-clicking a line with an object opens its menu, and choosing an item sends the command as if typed.
+   - `galmud-cli --pick "<window>:<line>:<label> > <label>"` chooses a menu item, for testing. A bad pick lists the labels that were available.
+5. **Default layout.** The Channel 1, Contacts and Grid lists offer Orbit, Approach, Keep range, Go to and Warp to, each with nested ranges, Warp to → 0 m among them.
+6. MAN pages, the server README and the client README describe the changes. Earlier tests still pass.
+
+**Excluded.** View-dependent menus and grants (the candidate's later slices). Menus on the plot. Tactical commands (LOCK, EWAR), which do not exist yet.
+
+**Stop condition.** All tests pass. On the Test server, a `--pick` of Warp to → 0 m on the derelict drops out at its safe radius. The docs and handoff are updated.
+
+### Test cases (proposed; the automated tests are the canonical steps)
+
+| ID | Criterion | Case | Expected |
+|---|---|---|---|
+| T75 | 1 | Engine: KEEP RANGE 0, WARPTO AT 0, ORBIT 0 beyond a body's safe radius | `at_range`, `arrived` and `orbiting`; no collision-avoidance warnings |
+| T76 | 1, 2 | Server: ORBIT ATDISTANCE, AT and ATSPEED; `0m` on KEEP RANGE, APPROACH, GOTO R and WARPTO AT; bad forms | Replies as in the criteria; ATSPEED 100 on the tutorial hull gives centre 4 km (or the safe radius if larger); bad forms `invalid_arguments` |
+| T77 | 3 | Client: menu declarations and `set_items` tables | Menus resolve per kind with `{id}` filled; bad menus stop the load with a clear error; a line without a plain id has no menu |
+| T78 | 4, 5 | Client: default layout, a LIST reply, pick Warp to → 0 m on the beacon | Sends `WARPTO beacon:1 AT 0m`; a bad pick names the labels |
+
 ## INC-010 · Ranges from the safe boundary, with distance units
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-09:

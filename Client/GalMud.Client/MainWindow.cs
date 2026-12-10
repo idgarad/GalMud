@@ -8,6 +8,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
 using GalMud.Client.Core;
 
 namespace GalMud.Client;
@@ -185,7 +186,7 @@ public sealed class MainWindow : Window
     }
 
     /// <summary>Renders one layout window and keeps it in step with the model.</summary>
-    private static Control BuildWindow(LayoutWindow window)
+    private Control BuildWindow(LayoutWindow window)
     {
         Control body;
         if (window.Kind == WindowKind.Plot)
@@ -202,13 +203,22 @@ public sealed class MainWindow : Window
         }
         else
         {
-            var items = new ObservableCollection<string>(window.Items);
+            var items = new ObservableCollection<ListItem>(window.Entries);
             window.Changed += w => Dispatcher.UIThread.Post(() =>
             {
                 items.Clear();
-                foreach (var item in w.Items) items.Add(item);
+                foreach (var item in w.Entries) items.Add(item);
             });
             var list = new ListBox { ItemsSource = items, FontFamily = Mono, FontSize = 12 };
+            // Right-clicking a line about an object opens the menu the layout declares for its kind (INC-011).
+            list.ContextRequested += (_, e) =>
+            {
+                if ((e.Source as Visual)?.FindAncestorOfType<ListBoxItem>(includeSelf: true)?.DataContext is not ListItem line) return;
+                var entries = _session.Layout.MenuFor(line);
+                if (entries.Count == 0) return;
+                e.Handled = true;
+                new ContextMenu { ItemsSource = entries.Select(MenuItemFor).ToList() }.Open(list);
+            };
             // Lines are fixed-width columns: scroll sideways instead of cutting them off.
             ScrollViewer.SetHorizontalScrollBarVisibility(list, ScrollBarVisibility.Auto);
             body = list;
@@ -216,6 +226,22 @@ public sealed class MainWindow : Window
         var panel = Panel(window.Title, body);
         panel.Margin = new Thickness(0, 0, 6, 6);
         return panel;
+    }
+
+    /// <summary>A menu item that sends its entry's command, as a button would, or opens its submenu.</summary>
+    private MenuItem MenuItemFor(MenuEntry entry)
+    {
+        var item = new MenuItem { Header = entry.Label };
+        if (entry.Command is { } command)
+        {
+            ToolTip.SetTip(item, command);
+            item.Click += async (_, _) => await RunAsync(() => _session.ChooseAsync(entry));
+        }
+        else
+        {
+            item.ItemsSource = entry.Items.Select(MenuItemFor).ToList();
+        }
+        return item;
     }
 
     private static Border Panel(string title, Control body)

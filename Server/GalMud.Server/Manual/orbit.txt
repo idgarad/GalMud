@@ -1,19 +1,29 @@
 NAME: ORBIT
 SUMMARY: Order a powered coverage orbit around a target.
-USAGE: ORBIT <target> AT <distance> [SPEED <m/s>]
+USAGE: ORBIT <target> ATDISTANCE <distance> [SPEED <m/s>] | ORBIT <target> ATSPEED <m/s>
 SEE ALSO: APPROACH, KEEP RANGE, SPEED, ENGAGE, COURSE
 ---
-Closes to <distance> beyond the target's safe radius and circles it. The orbit plane keeps
+Closes to an orbit around the target and circles it. The orbit plane keeps
 turning, so over several orbits you pass over every side of the target, which
-is what surveying it needs.
+is what surveying it needs. Give the orbit by distance or by speed:
+
+  ATDISTANCE <distance>  Orbit <distance> beyond the target's safe radius.
+                         AT is short for ATDISTANCE.
+  ATSPEED <m/s>          Orbit at the radius where <m/s> is the ship's
+                         comfortable orbit speed (on the tutorial hull, 100
+                         m/s is 4 km from the centre), never inside the safe
+                         radius. The nav computer says so ("Setting orbit
+                         radius for the requested speed."). Over the hull's
+                         top speed, the orbit is sized for the top speed.
 
 Ranges are measured from the target's safe radius: its size, your hull's
 size and collision avoidance's margin. The nav computer adds that radius to
 your distance and says so ("Adding safe radius of destination object..."),
-so any range you give is clear of the target, even 1 m. A distance takes a
-unit: 8m, 1.5km, 2au; a bare number is km. Arrival is judged to the metre.
+so any range you give is clear of the target; 0 means right at the safe
+radius. A distance takes a unit: 8m, 1.5km, 2au; a bare number is km.
+Arrival is judged to the metre.
 
-Without SPEED, the ship picks a comfortable speed for the radius. A small
+With ATDISTANCE and no SPEED, the ship picks a comfortable speed for the radius. A small
 orbit cannot be flown fast: the speed is limited by what the drive can turn.
 If you ask for more, the reply notes it (orbit_speed_limited_by_acceleration).
 
@@ -21,8 +31,9 @@ A target is an index from LIST or SCAN, an id you have been shown (contact:1)
 or a Channel 1 name; quote a name of several words ('Gate A'). Like every order, at green alert it waits for ENGAGE.
 
 Example:
-  ORBIT 1 AT 6
+  ORBIT 1 ATDISTANCE 6
   ORBIT 1 AT 500m
+  ORBIT 1 ATSPEED 150
 
 Errors:
   invalid_arguments    Usage as above.

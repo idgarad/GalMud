@@ -1,7 +1,7 @@
 -- GalMud default layout (reference client).
 -- A layout only presents data: it fills the views with windows and macro buttons, and turns server replies
 -- and pushed feed messages (JSON, see Server/README.md) into window content. It cannot send commands or
--- touch files. The client subscribes to the feeds the views declare once logged on.
+-- touch files: buttons and menus hold commands that the pilot sends by choosing them. The client subscribes to the feeds the views declare once logged on.
 --
 -- API:
 --   view{ id = "...", feeds = { "nav", "grid" } }   -- views: command, navigation, tactical, engineering, operations
@@ -10,7 +10,11 @@
 --   on("<cmd>", function(reply) ... end)       -- "*" receives every reply after its own handler
 --   on_feed("<feed>", function(msg) ... end)   -- pushed feed messages
 --   set_text("<window id>", "text")
---   set_items("<window id>", { "line 1", "line 2" })
+--   set_items("<window id>", { "line 1", { text = "line 2", id = "beacon:1", kind = "beacon" } })
+--                                               -- a line with an id and kind gets that kind's menus
+--   menu{ kind = "beacon" | { "planet", "moon" } | "*", items = {
+--     { label = "...", command = "WARPTO {id} AT 0m" },        -- {id}: the object's id
+--     { label = "...", items = { ... } } } }                  -- a submenu (up to 4 deep)
 --   set_plot("<window id>", { range_km = 100, points = { { x = 0, y = 0, label = "", style = "self" } } })
 --   print(value)                                -- writes to the client log
 -- JSON null arrives as nil, so a field the server sent as null is simply missing.
@@ -110,6 +114,40 @@ local function course_text(c)
   return table.concat(lines, "\n")
 end
 
+-- Menus (INC-011) --------------------------------------------------------------------------------------
+-- Right-clicking a line about an object (in Channel 1, Contacts or Grid objects) opens these. {id} becomes the
+-- object's id, never its LIST number, which changes as the ship moves. Ranges are beyond the safe radius.
+
+-- One entry per distance: label, then the command with the distance filled in for %s.
+local function distances(command, list)
+  local items = {}
+  for _, d in ipairs(list) do
+    items[#items + 1] = { label = d, command = string.format(command, (d:gsub(" ", ""))) }
+  end
+  return items
+end
+
+local function with_default(default, items)
+  table.insert(items, 1, { label = "Default", command = default })
+  return items
+end
+
+local orbit_speeds = {}
+for _, v in ipairs({ 50, 100, 200, 300 }) do
+  orbit_speeds[#orbit_speeds + 1] = { label = v .. " m/s", command = "ORBIT {id} ATSPEED " .. v }
+end
+
+menu{ kind = "*", items = {
+  { label = "Orbit", items = {
+    { label = "At distance", items = distances("ORBIT {id} ATDISTANCE %s", { "0 m", "500 m", "1 km", "5 km", "10 km", "50 km" }) },
+    { label = "At speed", items = orbit_speeds },
+  } },
+  { label = "Approach", items = with_default("APPROACH {id}", distances("APPROACH {id} WITHIN %s", { "0 m", "500 m", "1 km", "10 km" })) },
+  { label = "Keep range", items = distances("KEEP RANGE {id} %s", { "0 m", "8 m", "100 m", "1 km", "10 km", "50 km" }) },
+  { label = "Go to", items = with_default("GOTO {id}", distances("GOTO {id} R %s", { "0 m", "1 km", "10 km" })) },
+  { label = "Warp to", items = with_default("WARPTO {id}", distances("WARPTO {id} AT %s", { "0 m", "10 km", "50 km", "100 km" })) },
+} }
+
 -- Replies --------------------------------------------------------------------------------------------
 
 on("logon", function(r)
@@ -135,8 +173,8 @@ on("list", function(r)
   if not r.ok then return end
   local lines = {}
   for _, o in ipairs(r.objects) do
-    lines[#lines + 1] = string.format("%2d  %-8s %-18s %14s  %s",
-      o.index, o.kind, o.name or "(unidentified)", range(o.rangeKm), heading(o))
+    lines[#lines + 1] = { id = o.id, kind = o.kind, text = string.format("%2d  %-8s %-18s %14s  %s",
+      o.index, o.kind, o.name or "(unidentified)", range(o.rangeKm), heading(o)) }
   end
   set_items("channel1", lines)
 end)
@@ -145,8 +183,8 @@ on("scan", function(r)
   if not r.ok then return end
   local lines = {}
   for _, c in ipairs(r.contacts) do
-    lines[#lines + 1] = string.format("%2d  %-12s %14s  %s  [%s]",
-      c.index, c.id, range(c.rangeKm), heading(c), c.source)
+    lines[#lines + 1] = { id = c.id, kind = "contact", text = string.format("%2d  %-12s %14s  %s  [%s]",
+      c.index, c.id, range(c.rangeKm), heading(c), c.source) }
   end
   if #lines == 0 then
     lines[1] = string.format("No contacts within %s.", range(r.maxRangeKm))
@@ -206,8 +244,8 @@ on_feed("grid", function(m)
   local points = { { x = 0, y = 0, label = "", style = "self" } }
   for _, o in ipairs(m.objects) do
     local name = o.name or (o.kind and "(unidentified)") or o.id
-    lines[#lines + 1] = string.format("%2d  %-8s %-18s %14s  %s  %+8.1f m/s",
-      o.index, o.kind or "contact", name, range(o.rangeKm), heading(o), o.closingMs)
+    lines[#lines + 1] = { id = o.id, kind = o.kind or "contact", text = string.format("%2d  %-8s %-18s %14s  %s  %+8.1f m/s",
+      o.index, o.kind or "contact", name, range(o.rangeKm), heading(o), o.closingMs) }
     if o.rangeKm <= m.rangeKm then
       points[#points + 1] = { x = o.relKm[1], y = o.relKm[2], label = tostring(o.index), style = o.kind or "contact" }
     end

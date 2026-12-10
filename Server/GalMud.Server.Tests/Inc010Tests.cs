@@ -69,6 +69,8 @@ public sealed class Inc010EngineTests
     [InlineData("0.25", 0.25)]
     [InlineData("2au", 2 * 149_597_870.7)]
     [InlineData("1e3m", 1)]
+    [InlineData("0m", 0)] // right at the safe radius (INC-011)
+    [InlineData("0", 0)]
     public void T72_Distances_TakeUnits(string text, double km)
     {
         Assert.True(GameSession.TryDistanceKm(text, out var parsed), text);
@@ -79,7 +81,6 @@ public sealed class Inc010EngineTests
     [InlineData("")]
     [InlineData("m")]
     [InlineData("km")]
-    [InlineData("0m")]
     [InlineData("-8m")]
     [InlineData("8mm")]
     [InlineData("8 m")]
@@ -166,7 +167,7 @@ public sealed class Inc010Tests : GameTestBase
         AssertOk(await client.SendAsync("GOTO B10 P0 R10m"));
 
         // Bad distances are refused as invalid arguments.
-        foreach (var bad in new[] { $"KEEP RANGE {beacon} 8mm", $"KEEP RANGE {beacon} 0m", $"ORBIT {beacon} AT -1km",
+        foreach (var bad in new[] { $"KEEP RANGE {beacon} 8mm", $"KEEP RANGE {beacon} -8m", $"ORBIT {beacon} AT -1km",
                      $"APPROACH {beacon} WITHIN km", $"GOTO {beacon} R 3pc", "GOTO B10 P0 Rm", $"WARPTO {beacon} AT 8 m" })
             AssertError(await client.SendAsync(bad), "invalid_arguments");
 

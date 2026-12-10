@@ -20,6 +20,7 @@
   .\launchclient.ps1 -As TestUser1 -View navigation    # a desktop client showing the Navigation view
   .\launchclient.ps1 -As TestUser1 -Cli WHERE, SCAN    # run commands through galmud-cli and print the results
   .\launchclient.ps1 -As TestUser1 -Wait 3 -Cli COURSE # ...and keep listening to feeds for 3 s first
+  .\launchclient.ps1 -As TestUser1 -Cli LIST, --pick, 'channel1:2:Warp to > 0 m'  # pick from a right-click menu
   .\launchclient.ps1 -Cli 'LOGON <name> <password>', WHERE
   .\launchclient.ps1 -Status                           # list running desktop clients
   .\launchclient.ps1 -Stop                             # close every desktop client started from this repo

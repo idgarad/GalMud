@@ -23,13 +23,14 @@ Start the server first with `.\launchserver.ps1` (see Server/README.md). Then, f
 .\launchclient.ps1 -Cli 'LOGON <name> <password>', WHERE
 .\launchclient.ps1 -As TestUser1 -View navigation          # open on the Navigation view
 .\launchclient.ps1 -As TestUser1 -Cli LIST -Wait 3         # also print what 3 seconds of feeds put in the windows
+.\launchclient.ps1 -As TestUser1 -Cli LIST, --pick, 'channel1:2:Warp to > 0 m'   # right-click line 2 of Channel 1, as a test
 .\launchclient.ps1 -Status                 # running desktop clients
 .\launchclient.ps1 -Stop                   # close every desktop client started from this repo
 ```
 
 Several desktop clients can run at once, including several as the same user. By hand: `dotnet run --project Client/GalMud.Client -- [--url ws://127.0.0.1:5200/ws] [--layout path\to\layout.lua] [--run "command"]...`; each `--run` command is sent, in order, once connected.
 
-The client connects on start. It shows one tab per view: Command, Navigation, Tactical, Engineering and Operations hold the layout's windows and buttons, and Options holds the client's own settings (server, layout, the feeds subscribed, and whether feed pushes are shown in the raw log; by default they are counted, not shown). After a successful `LOGON` the client subscribes to the feeds the layout asks for. Type commands in the bottom box (Enter sends, Up/Down recalls), or use the macro buttons. The raw log on the right shows every command sent and every reply exactly as received. The one exception is that passwords in `REGISTER` and `LOGON` are shown as `********`, and the recall history keeps only the masked form.
+The client connects on start. It shows one tab per view: Command, Navigation, Tactical, Engineering and Operations hold the layout's windows and buttons, and Options holds the client's own settings (server, layout, the feeds subscribed, and whether feed pushes are shown in the raw log; by default they are counted, not shown). After a successful `LOGON` the client subscribes to the feeds the layout asks for. Type commands in the bottom box (Enter sends, Up/Down recalls), or use the macro buttons. Right-click an object in a list (Channel 1, Contacts, Grid objects) for its menu of orders, such as Warp to > 0 m; choosing one sends its command as if typed. The raw log on the right shows every command sent and every reply exactly as received. The one exception is that passwords in `REGISTER` and `LOGON` are shown as `********`, and the recall history keeps only the masked form.
 
 Command-line runner (each argument is one command; `-` reads commands from standard input):
 
@@ -37,13 +38,15 @@ Command-line runner (each argument is one command; `-` reads commands from stand
 dotnet run --project Client/GalMud.Client.Cli -- "LOGON <name> <password>" WHERE LIST SCAN
 ```
 
+`--pick "<window>:<line>:<label> > <label>"` chooses a menu entry for a list line, as a right-click would, and sends its command, in order with the commands (so `LIST` can fill the list first). A bad pick prints the labels that were available and exits with 1. Quote it: `>` is a shell redirect.
+
 Commands given as arguments, including passwords, are visible to other processes on the machine. Use test accounts.
 
 ## Layouts
 
-A layout is a Lua script that declares views, windows and macro buttons and turns replies and feed pushes into window content. The API is documented at the top of [layouts/default.lua](layouts/default.lua): `view{id, feeds}` names the feeds a view needs, `window{..., view}` and `button{..., view}` place things in a view (`command` by default; the view ids are fixed), `on_feed` handles pushes, and `set_plot` draws a `plot` window (top-down, zoomed with the mouse wheel).
+A layout is a Lua script that declares views, windows and macro buttons and turns replies and feed pushes into window content. The API is documented at the top of [layouts/default.lua](layouts/default.lua): `view{id, feeds}` names the feeds a view needs, `window{..., view}` and `button{..., view}` place things in a view (`command` by default; the view ids are fixed), `on_feed` handles pushes, and `set_plot` draws a `plot` window (top-down, zoomed with the mouse wheel). `set_items` lines may be tables with an object `id` and `kind`, and `menu{kind, items}` declares nested right-click menus for kinds of objects, whose commands may use `{id}` (INC-011).
 
-- Layouts present data only. They cannot send commands; a macro button holds a fixed command.
+- Layouts present data only. They cannot send commands; a macro button holds a fixed command, and a menu entry a command with the object's id filled in. Only a plain id (`kind:number`) is ever filled in, and a malformed menu stops the layout from loading.
 - They run sandboxed: `os`, `io`, `package`, `require`, `load`, `loadfile`, `dofile`, `debug`, `collectgarbage` and `luanet` are removed. Each call into a layout has a 1-second budget, after which it is stopped and the error shown in the log.
 - An error in a layout is shown in the log and never stops the raw log or later replies. If the layout fails to load, the client still runs with the raw log and command box.
 - JSON `null` arrives as `nil`.

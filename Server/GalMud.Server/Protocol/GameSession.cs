@@ -259,8 +259,9 @@ public sealed class GameSession
     // ------------------------------------------------------------------ navigation (INC-005)
 
     private const string OrderUsage =
-        "Usage: ORBIT <target> AT <km> [SPEED <m/s>] | APPROACH <target> [WITHIN <km>] | KEEP RANGE <target> <km> | " +
-        "GOTO <target> [R <km>] | GOTO B<deg> P<deg> R<km> | GOTO <x> <y> <z> | HOLD | ALL STOP | EMERGENCY STOP | SPEED <m/s> [OVERRIDE] | WARPTO <target> [AT <km>].";
+        "Usage: ORBIT <target> ATDISTANCE <distance> [SPEED <m/s>] | ORBIT <target> ATSPEED <m/s> | APPROACH <target> [WITHIN <distance>] | " +
+        "KEEP RANGE <target> <distance> | GOTO <target> [R <distance>] | GOTO B<deg> P<deg> R<distance> | GOTO <x> <y> <z> | HOLD | ALL STOP | " +
+        "EMERGENCY STOP | SPEED <m/s> [OVERRIDE] | WARPTO <target> [AT <distance>]. Distances: 8m, 1.5km, 2au; a bare number is km.";
 
     /// <summary>Parses a navigation order and submits it to the order pipeline.</summary>
     private async Task<object> NavOrderAsync(string verb, long shipId, IReadOnlyList<string> args, CancellationToken ct)
@@ -273,15 +274,21 @@ public sealed class GameSession
             case "ORBIT":
             {
                 const string cmd = "orbit";
-                double? speed = null;
-                if (!(n is 4 or 6) || !Word(2, "AT") || !TryDistanceKm(args[3], out var radius)
-                    || (n == 6 && (!Word(4, "SPEED") || !TryPositive(args[5], out var s) || (speed = s) is null)))
-                    return Reply.Error(cmd, "invalid_arguments", "Usage: ORBIT <target> AT <distance> [SPEED <m/s>]. Distances: 8m, 1.5km, 2au; a bare number is km.");
+                // ATDISTANCE (or AT) gives the radius beyond the safe radius; ATSPEED sizes the orbit for a speed (INC-011).
+                double? speed = null, radius = null, atSpeed = null;
+                if (n == 4 && Word(2, "ATSPEED") && TryPositive(args[3], out var v)) atSpeed = v;
+                else if ((n is 4 or 6) && (Word(2, "ATDISTANCE") || Word(2, "AT")) && TryDistanceKm(args[3], out var d)
+                         && (n == 4 || (Word(4, "SPEED") && TryPositive(args[5], out var s) && (speed = s) is not null)))
+                    radius = d;
+                if (radius is null && atSpeed is null)
+                    return Reply.Error(cmd, "invalid_arguments",
+                        "Usage: ORBIT <target> ATDISTANCE <distance> [SPEED <m/s>] | ORBIT <target> ATSPEED <m/s>. Distances: 8m, 1.5km, 2au; a bare number is km.");
                 if (await ResolveTargetAsync(args[1], ct) is not { } target) return UnknownTarget(cmd);
                 var seed = Random.Shared.Next();
                 return Submit(cmd, shipId, (sys, ship) => sys.PositionOf(target) is null ? null
-                    : new ReplaceOrder(cmd, new OrbitOrder(target, NavEngine.FromSafeKm(sys, ship, target, radius), seed)
-                        { SpeedMs = speed, GivenKm = radius }));
+                    : new ReplaceOrder(cmd, atSpeed is { } ms ? NavEngine.OrbitAtSpeed(sys, ship, target, ms, seed)
+                        : new OrbitOrder(target, NavEngine.FromSafeKm(sys, ship, target, radius!.Value), seed)
+                            { SpeedMs = speed, GivenKm = radius }));
             }
             case "APPROACH":
             {
@@ -403,6 +410,7 @@ public sealed class GameSession
     private static IReadOnlyList<string> NavMessages(IReadOnlyList<string> notes) => notes.Select(n => n switch
     {
         "safe_radius_added" => "Adding safe radius of destination object to the distance to correct destination.",
+        "orbit_radius_from_speed" => "Setting orbit radius for the requested speed.",
         "speed_capped_at_top_speed" => "Speed capped at the hull's top speed. Add OVERRIDE to exceed it.",
         "speed_capped_at_override_limit" => "Speed capped at three times the hull's top speed.",
         "orbit_speed_limited_by_acceleration" => "Orbit speed limited to what the drive can turn at this radius.",
@@ -665,7 +673,7 @@ public sealed class GameSession
 
     /// <summary>
     /// A distance with an optional unit, in km (INC-010): <c>8m</c>, <c>1.5km</c>, <c>2au</c>; a bare number is km.
-    /// Must be positive and finite.
+    /// Zero (right at the safe radius, INC-011) or more, and finite.
     /// </summary>
     public static bool TryDistanceKm(string s, out double km)
     {
@@ -675,7 +683,7 @@ public sealed class GameSession
             : lower.EndsWith("au", StringComparison.Ordinal) ? (lower[..^2], AuKm)
             : lower.EndsWith('m') ? (lower[..^1], 0.001)
             : (lower, 1.0);
-        if (number.Length == 0 || !char.IsAsciiDigit(number[^1]) || !TryNumber(number, out var value) || value <= 0) return false;
+        if (number.Length == 0 || !char.IsAsciiDigit(number[^1]) || !TryNumber(number, out var value) || value < 0) return false;
         km = value * scale;
         return double.IsFinite(km);
     }
