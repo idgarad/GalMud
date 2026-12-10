@@ -24,7 +24,8 @@ letter. Names are unique in each system, ignoring case. You can keep up to
 Each bookmark has an id, bookmark:N, and an index like LIST's. Use either,
 or its name, with WARPTO, GOTO and ALIGN TO. A name is looked up on Channel 1
 first, so if an object has the same name, use the id. A bookmark has no size,
-so a warp or GOTO stops right on it; AT or R measures from the point itself.
+so GOTO stops right on it and a warp aims at it, less the drop-out margin
+(see WARPTO); AT or R measures from the point itself.
 
 Examples:
   BOOKMARK home

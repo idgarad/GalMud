@@ -50,12 +50,12 @@ public sealed class Inc011EngineTests
         Assert.True(Math.Abs((ship.PositionKm - at).Length - safe) < NavEngine.ArriveToleranceKm);
         Assert.Equal(0, ship.CasWarnings);
 
-        // WARPTO AT 0 on a planet 400,000 km away: drops out on the safe radius.
+        // WARPTO AT 0 on a planet 400,000 km away: drops out on the safe radius, plus the drop-out margin (INC-017).
         var (sys2, ship2, planet, at2) = Scene(new Vec3(400_000, 0, 0), 6000);
         var point = NavEngine.WarpPoint(sys2, ship2, planet, 0);
         Assert.NotNull(point);
         Run(sys2, ship2, new WarpOrder(planet, point!.Value, 0), "arrived", 120);
-        Assert.Equal(NavEngine.SafeRadiusKm(sys2, ship2, planet), (ship2.PositionKm - at2).Length, 3);
+        Assert.Equal(NavEngine.SafeRadiusKm(sys2, ship2, planet) + NavEngine.WarpBackoffDiameters * NavEngine.DiameterKm(ship2), (ship2.PositionKm - at2).Length, 3);
         Assert.Equal(0, ship2.CasWarnings);
 
         // ORBIT 0: circles on the safe radius.

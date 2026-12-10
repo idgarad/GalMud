@@ -69,7 +69,9 @@ public sealed class Inc014EngineTests
 
         // A WARPTO to the same point now: no turn is needed, but the EX still spins up for the full time.
         var warpPoint = NavEngine.WarpPoint(sys, ship, target, null);
-        Assert.Equal(point, warpPoint); // a point has no safe radius: the warp drops out on it
+        // A point has no safe radius: the warp drops out on it, less the drop-out margin toward the ship (INC-017).
+        Assert.Equal((point - ship.PositionKm).Length - NavEngine.WarpBackoffDiameters * NavEngine.DiameterKm(ship),
+            (warpPoint!.Value - ship.PositionKm).Length, 6);
         var warp = new ReplaceOrder("warpto", new WarpOrder(target, warpPoint!.Value, null));
         var warpPlan = NavEngine.Plan(sys, ship, warp);
         Assert.True(warpPlan.Valid);
@@ -80,12 +82,12 @@ public sealed class Inc014EngineTests
         Assert.True(RunUntil(sys, Hull.SpinupS + 5, () => ship.InTransit), "never entered H-Space");
         Assert.InRange(sys.Time - engagedAt, Hull.SpinupS - Dt / 2, Hull.SpinupS + 2 * Dt);
         Assert.True(RunUntil(sys, 120, () => ship.Phase == "arrived"), "never arrived");
-        Assert.True((ship.PositionKm - point).Length < NavEngine.ArriveToleranceKm, $"dropped out at {ship.PositionKm}");
+        Assert.True((ship.PositionKm - warpPoint!.Value).Length < NavEngine.ArriveToleranceKm, $"dropped out at {ship.PositionKm}");
 
-        // AT on a point is measured from the point itself: no safe radius is added.
+        // AT on a point is measured from the point itself: no safe radius is added, only the 1 km drop-out margin (INC-017).
         ship.Order = null;
         var shortOf = NavEngine.WarpPoint(sys, ship, new TargetRef(TargetKind.Point, 0, "p", new Vec3(-500, 0, 0)), 10);
-        Assert.True((shortOf!.Value - new Vec3(-510, 0, 0)).Length < 1e-9, $"AT 10 on a point: {shortOf}");
+        Assert.True((shortOf!.Value - new Vec3(-511, 0, 0)).Length < 1e-6, $"AT 10 on a point: {shortOf}");
         var atPlan = NavEngine.Plan(sys, ship, new ReplaceOrder("warpto",
             new WarpOrder(new TargetRef(TargetKind.Point, 0, "p", new Vec3(-500, 0, 0)), shortOf.Value, 10)));
         Assert.DoesNotContain("safe_radius_added", atPlan.Notes);
@@ -112,6 +114,16 @@ public sealed class Inc014Tests : GameTestBase
 
     private static void AssertNear(Vec3 expected, Vec3 actual, double toleranceKm = 1e-6) =>
         Assert.True((expected - actual).Length < toleranceKm, $"expected {expected}, got {actual}");
+
+    /// <summary>
+    /// A warp aimed at <paramref name="aimed"/> drops out 10 ship diameters short of it, toward the ship, scattered
+    /// by up to one diameter (INC-017).
+    /// </summary>
+    private static void AssertDropOut(Vec3 aimed, Vec3 shipAt, Vec3 actual)
+    {
+        var d = 2 * HullSpec.Tutorial.CollisionRadiusKm;
+        AssertNear(aimed + (shipAt - aimed).Normalized(Vec3.UnitX) * (NavEngine.WarpBackoffDiameters * d), actual, d + 1e-6);
+    }
 
     [Fact]
     public async Task T85_Bookmarks()
@@ -159,16 +171,17 @@ public sealed class Inc014Tests : GameTestBase
         AssertError(await client.SendAsync($"APPROACH {farIndex}"), "invalid_target");
         AssertError(await client.SendAsync($"KEEP RANGE {hereId} 1"), "invalid_target");
 
-        // WARPTO a bookmark drops out on it; AT measures from the point, with no safe radius.
+        // WARPTO a bookmark drops out at it, less the drop-out margin (INC-017); AT measures from the point, with no safe radius.
         AssertError(await client.SendAsync("WARPTO here"), "warp_too_short");
         var warp = await client.SendAsync("WARPTO far.1");
         AssertOk(warp);
         Assert.Equal("pending", warp.GetProperty("status").GetString());
-        AssertNear(farKm, Km(Order(warp).GetProperty("km")));
+        AssertDropOut(farKm, at, Km(Order(warp).GetProperty("km")));
+        Assert.Contains("dropout_margin", Notes(warp));
         Assert.DoesNotContain("safe_radius_added", Notes(warp));
         var warpAt = await client.SendAsync($"WARPTO {farIndex} AT 10km");
         AssertOk(warpAt);
-        AssertNear(farKm - new Vec3(10, 0, 0), Km(Order(warpAt).GetProperty("km")));
+        AssertDropOut(farKm - new Vec3(10, 0, 0), at, Km(Order(warpAt).GetProperty("km")));
         Assert.DoesNotContain("safe_radius_added", Notes(warpAt));
 
         // GOTO a bookmark stops on it, or R short of it.
@@ -251,11 +264,11 @@ public sealed class Inc014Tests : GameTestBase
         var grid = at + new Vec3(1000, 0, 0);
         var toGrid = await client.SendAsync($"WARPTO {F(grid.X)} {F(grid.Y)} {F(grid.Z)}");
         AssertOk(toGrid);
-        AssertNear(grid, Km(Order(toGrid).GetProperty("km")));
-        Assert.Empty(Notes(toGrid));
+        AssertDropOut(grid, at, Km(Order(toGrid).GetProperty("km")));
+        Assert.Equal(new[] { "dropout_margin" }, Notes(toGrid));
         var toBearing = await client.SendAsync("WARPTO B90 P0 R1000km");
         AssertOk(toBearing);
-        AssertNear(at + new Vec3(0, 1000, 0), Km(Order(toBearing).GetProperty("km")));
+        AssertDropOut(at + new Vec3(0, 1000, 0), at, Km(Order(toBearing).GetProperty("km")));
         Assert.Equal("B90 P0 R1000KM", Order(toBearing).GetProperty("target").GetString());
 
         // The usual warp rules.

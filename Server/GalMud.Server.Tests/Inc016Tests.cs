@@ -40,14 +40,15 @@ public sealed class Inc016EngineTests
     /// <summary>
     /// WARPTO the body AT 0m, waiting for a cool charge first if need be, and checks the jump: accepted, through
     /// H-Space, dropped out at rest at the safe radius, and still there 10 s later with collision avoidance quiet.
-    /// Returns how many times collision avoidance engaged before the drop-out: leaving a body's safe radius on a
-    /// line that leans toward it engages it briefly (observed, not a failure; see docs/work.md, INC-016).
+    /// Returns how many times collision avoidance engaged before the drop-out. Before INC-017's drop-out margin,
+    /// leaving a body's safe radius on a line leaning into it engaged it briefly (docs/work.md, INC-016).
     /// </summary>
     private static int WarpToZero(SystemState sys, ShipState ship, long bodyId)
     {
         var body = Bodies.Single(b => b.Id == bodyId);
         var target = new TargetRef(TargetKind.Body, bodyId, body.Name);
-        var point = NavEngine.WarpPoint(sys, ship, target, 0);
+        // A different scatter on every warp, as the game gives (INC-017), but repeatable.
+        var point = NavEngine.WarpPoint(sys, ship, target, 0, scatterSeed: (int)(bodyId * 7919 + sys.Time));
         Assert.True(point is not null, $"{body.Name}: no warp point");
 
         if (NavEngine.ReadyCharges(sys, ship) == 0)
@@ -72,17 +73,19 @@ public sealed class Inc016EngineTests
         Assert.True(ship.Phase == "arrived", $"{body.Name}: never arrived (phase {ship.Phase})");
         Assert.True(transited, $"{body.Name}: arrived without a jump");
 
-        // AT 0m is right at the safe radius: radius + the ship's collision radius + the CAS margin.
+        // AT 0m is the safe radius (radius + the ship's collision radius + the CAS margin), then the drop-out margin
+        // of 10 ship diameters, scattered by up to one (INC-017): 9 to 11 diameters clear of the safe radius.
         var safe = body.RadiusKm + Hull.CollisionRadiusKm + NavEngine.CasMarginKm;
+        var d = 2 * Hull.CollisionRadiusKm;
         var fromCentre = (ship.PositionKm - body.At).Length;
-        Assert.True(Math.Abs(fromCentre - safe) <= NavEngine.ArriveToleranceKm,
-            $"{body.Name}: dropped out {(fromCentre - safe) * 1000:0.###} m from the safe radius");
+        Assert.True((ship.PositionKm - point.Value).Length <= NavEngine.ArriveToleranceKm, $"{body.Name}: not at the drop-out point");
+        Assert.InRange(fromCentre - safe, 9 * d - 1e-9, 11 * d + 1e-9);
         Assert.True(ship.SpeedKmS < 1e-9, $"{body.Name}: dropped out moving at {ship.SpeedKmS * 1000:0.###} m/s");
         var casOnTheWay = ship.CasWarnings - casAtStart;
         var casBefore = ship.CasWarnings;
 
         for (var i = 0; i < (int)(10 / Dt); i++) NavEngine.Step(sys, Dt);
-        Assert.True(Math.Abs((ship.PositionKm - body.At).Length - safe) <= NavEngine.ArriveToleranceKm, $"{body.Name}: drifted off station");
+        Assert.True((ship.PositionKm - point.Value).Length <= NavEngine.ArriveToleranceKm, $"{body.Name}: drifted off station");
         Assert.True(ship.CasWarnings == casBefore, $"{body.Name}: collision avoidance engaged {ship.CasWarnings - casBefore} time(s) while keeping station");
         return casOnTheWay;
     }
@@ -117,10 +120,9 @@ public sealed class Inc016EngineTests
                 Assert.True(miss < HomeTemplate.PlanetRadiusKm, $"Gate A -> Gate B passes {miss:0} km from the planet's centre");
             }
         }
-        // Observed: a departure from a body's safe radius whose line leans into that body engages collision
-        // avoidance once, as the ship starts to move (station -> moon, moon -> planet, planet -> Gate A). The jump
-        // is still valid and arrives on the safe radius. Departures from open space never engage it.
-        Assert.Equal(new[] { 0, 1, 1, 1, 0, 0, 0 }, cas);
+        // INC-016 saw collision avoidance engage once leaving the station, the moon and the planet, where the line
+        // leans into the body just left. With the drop-out margin (INC-017) the ship aligns clear of it every time.
+        Assert.Equal(new[] { 0, 0, 0, 0, 0, 0, 0 }, cas);
     }
 }
 
@@ -163,11 +165,14 @@ public sealed class Inc016Tests : GameTestBase
             var point = reply.GetProperty("order").GetProperty("km").EnumerateArray().Select(x => x.GetDouble()).ToArray();
             var (centre, r) = radius[id];
             var fromCentre = Math.Sqrt(point.Zip(centre, (a, b) => (a - b) * (a - b)).Sum());
-            Assert.Equal(r + HullSpec.Tutorial.CollisionRadiusKm + NavEngine.CasMarginKm, fromCentre, 6);
-            // On the near side, on the line from the ship.
+            // The safe radius, then the drop-out margin of 10 diameters with up to one of scatter (INC-017).
+            var d = 2 * HullSpec.Tutorial.CollisionRadiusKm;
+            Assert.InRange(fromCentre - (r + HullSpec.Tutorial.CollisionRadiusKm + NavEngine.CasMarginKm), 9 * d - 1e-6, 11 * d + 1e-6);
+            Assert.Contains("dropout_margin", reply.GetProperty("notes").EnumerateArray().Select(n => n.GetString()));
+            // On the near side, within one diameter of the line from the ship.
             var toShip = Math.Sqrt(point.Zip(ship, (a, b) => (a - b) * (a - b)).Sum());
             var centreToShip = Math.Sqrt(centre.Zip(ship, (a, b) => (a - b) * (a - b)).Sum());
-            Assert.Equal(centreToShip - fromCentre, toShip, 3);
+            Assert.InRange(toShip, centreToShip - fromCentre - d, centreToShip - fromCentre + d);
         }
     }
 }

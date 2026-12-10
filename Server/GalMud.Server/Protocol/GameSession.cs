@@ -349,9 +349,10 @@ public sealed class GameSession
                 const string cmd = "warpto";
                 const string usage = "Usage: WARPTO <target> [AT <distance>] | WARPTO <x> <y> <z> | WARPTO B<deg> P<deg> R<distance>. " +
                                      "Distances: 8m, 1.5km, 2au; a bare number is km.";
-                // The arrival point is fixed now: on the line from the target toward the ship, or the point given (INC-014).
+                // The arrival point is fixed now: on the line from the target toward the ship, or the point given (INC-014),
+                // backed off and scattered (INC-017).
                 static PendingAction? Warp(SystemState sys, ShipState ship, TargetRef target, double? at) =>
-                    NavEngine.WarpPoint(sys, ship, target, at) is { } point ? new ReplaceOrder(cmd, new WarpOrder(target, point, at)) : null;
+                    NavEngine.WarpPoint(sys, ship, target, at, Random.Shared.Next()) is { } point ? new ReplaceOrder(cmd, new WarpOrder(target, point, at)) : null;
                 if (TryPointTarget(cmd, usage, args, 1, out var place, out var placeError))
                     return placeError ?? Submit(cmd, shipId, (sys, ship) => Warp(sys, ship, place(ship.PositionKm), null));
                 double? at = null;
@@ -455,6 +456,7 @@ public sealed class GameSession
     private static IReadOnlyList<string> NavMessages(IReadOnlyList<string> notes) => notes.Select(n => n switch
     {
         "safe_radius_added" => "Adding safe radius of destination object to the distance to correct destination.",
+        "dropout_margin" => "Dropping out 10 ship diameters short of the destination, scattered by up to one diameter, to stay clear of its safe space.",
         "orbit_radius_from_speed" => "Setting orbit radius for the requested speed.",
         "speed_max" => "Using the maximum speed for this order.",
         "speed_capped_at_top_speed" => "Speed capped at the hull's top speed. Add OVERRIDE to exceed it.",

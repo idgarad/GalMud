@@ -19,6 +19,23 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 - **Shared sensor channels on the chart** (lead, 2026-12-10). "A fleet or wing might create a channel to share sensor data to track down event sites, anomalies, etc." The chart shows whatever feeds its view declares, so each new channel adds to it.
 - **The chart control in Navigation** (lead, 2026-12-10: Stellar Cartography "will also begin building out capabilities for the Navigation screens"). For example, a 3D local plot.
 
+## INC-017 · Warp drop-out margin and scatter
+
+**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, answering INC-016's first observation: "No lore wise we should be backing off the safe space. Perhaps we should also bake in a random jitter to the destination of some factor of the ship's collision bubble (basically x10 the diameter of the ship) on top of that. So if a ship is 20 meters wide then we add an additional 200 meters to the destination. This would allow a ship doing consecutive jumps to easily do alignment without risking drifting into the safe space." The lead's design answers:
+- Shape: "10x out, small scatter". Drop out 10 ship diameters short of the aim, then scatter uniformly within 1 diameter. The drop-out is always 9 to 11 diameters clear.
+- Scope: "Every warp". Objects (AT or default), bookmarks and points.
+
+**Result (2026-12-10)**
+- **Engine:** `NavEngine.WarpPoint` backs the point off by `WarpBackoffDiameters` (10) × `DiameterKm` (2 × collision radius; 1 km for the tutorial hull) toward the ship. Given a seed, it then scatters the point uniformly in a ball of `WarpScatterDiameters` (1) diameter. WARPTO always passes a random seed, so the order's point, and the reply's `km`, is the actual drop-out. Every warp plan has the note `dropout_margin`, and the nav message "Dropping out 10 ship diameters short of the destination, scattered by up to one diameter, to stay clear of its safe space."
+- **Collision avoidance is no longer set off by the next departure.** The INC-016 tour, which had one warning each leaving the station, the moon and the planet, now has none (T92 asserts 0 on every leg).
+- **Tests:**
+  - New: T94 (back-off, scatter bounds and uniformity, repeatable per seed, the note).
+  - Changed: T92 and T93 (drop-outs 9–11 diameters clear; no collision-avoidance warnings), and T63, T65, T75, T84, T85 and T86 (exact drop-out points now include the margin, and server ones allow the scatter).
+  - Mutation check: a margin of 0 failed all 8 tests in T92 and T94 (file restored).
+- **Docs:** MAN warpto and bookmark, the server README, and product.md (the decision).
+- **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc017" --results-directory Reports`: **client 33 of 33 and server 111 of 111 passed.** Results files: `Reports/inc017_net8.0_20261210072405.trx` and `…072514.trx` (local, git-ignored).
+- **Not changed:** GOTO, APPROACH and the other sub-light orders still stop exactly at their range. The INC-016 observation that Gate A > Gate B passes through Home I in H-Space is still open. No live warps were flown on the Test server; T93 runs the real command.
+
 ## INC-016 · Test: WARPTO 0m to every celestial body
 
 **Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "For a test case now we should do warpto 0m to all celestial objects listed to make sure they are all valid jumps." Celestial objects are the bodies LIST shows: the star, planet, moon, station and both gates. Ships and beacons are not included.
@@ -32,7 +49,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
   - **T93** (real server): on a new account's home system, `WARPTO <id> AT 0m` for each of the six bodies LIST shows. Each must reply `pending` with `safe_radius_added`, with the arrival point on the body's safe radius, on the line from the ship.
 - **Outcome:** every jump is valid. All 13 warps (6 from spawn and 7 on the tour) were accepted and arrived on the safe radius at rest, and none engaged collision avoidance while keeping station.
 - **Observed, not changed (for the lead):**
-  1. **Departures from 0 m can engage collision avoidance once.** If the ship leaves a body's safe radius on a line that leans into that body, collision avoidance acts once as the ship starts to move. The warp continues and arrives normally. On the tour this happened on station > moon (the line leans 0.03° into the station: a dip of about 0.2 mm), moon > planet and planet > Gate A. Departures from open space never engaged it. It is correct for a ship sitting on the boundary, but the pilot sees a collision-avoidance warning on an ordinary warp. Ignoring intrusions under the 1 m arrival tolerance would be a behaviour change for the lead to decide. T92 asserts the observed counts (0, 1, 1, 1, 0, 0, 0), so any change will show.
+  1. **(Resolved by INC-017's drop-out margin.)** **Departures from 0 m can engage collision avoidance once.** If the ship leaves a body's safe radius on a line that leans into that body, collision avoidance acts once as the ship starts to move. The warp continues and arrives normally. On the tour this happened on station > moon (the line leans 0.03° into the station: a dip of about 0.2 mm), moon > planet and planet > Gate A. Departures from open space never engaged it. It is correct for a ship sitting on the boundary, but the pilot sees a collision-avoidance warning on an ordinary warp. Ignoring intrusions under the 1 m arrival tolerance would be a behaviour change for the lead to decide. T92 asserts the observed counts (0, 1, 1, 1, 0, 0, 0), so any change will show.
   2. **Gate A > Gate B goes through the planet.** The two gates face each other across Home I, so the straight warp line passes through the planet. Only the arrival point is checked, and H-Space is outside C-Space (INC-008), so the jump is valid today. T92 asserts this geometry.
 - **Mutation check:** making `AT 0m` land 100 m inside the safe radius failed all 8 INC-016 tests (file restored).
 - **Final run:** `dotnet build Server/GalMud.sln --no-incremental` gave 0 warnings and 0 errors. `dotnet test Server/GalMud.sln --logger "trx;LogFilePrefix=inc016" --results-directory Reports`: **client 33 of 33 and server 110 of 110 passed.** Results files: `Reports/inc016_net8.0_20261210070210.trx` and `…070319.trx` (local, git-ignored).

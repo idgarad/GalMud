@@ -88,6 +88,7 @@ public static class NavEngine
                 if (ReadyCharges(sys, ship) == 0 && NextChargeInS(sys, ship) is { } wait)
                     return PlanResult.Refused("no_ex_charge", $"No cool EX charge is ready. The next is ready in {Math.Ceiling(wait):0} s.", wait);
                 if (w.AtKm is not null && w.Target.Kind != TargetKind.Point) notes.Add("safe_radius_added");
+                notes.Add("dropout_margin");
                 SpeedNotes(ship, w, notes);
                 return new PlanResult(true, notes);
             }
@@ -213,14 +214,36 @@ public static class NavEngine
     public static double DefaultStandoffKm(SystemState sys, ShipState ship, TargetRef target) =>
         target.Kind == TargetKind.Point ? 0 : FromSafeKm(sys, ship, target, DefaultClearanceKm);
 
+    /// <summary>The drop-out margin (INC-017): every warp drops out this many ship diameters short of where it was aimed.</summary>
+    public const double WarpBackoffDiameters = 10;
+
+    /// <summary>Drop-out scatter (INC-017): the point is moved at random within this many ship diameters.</summary>
+    public const double WarpScatterDiameters = 1;
+
+    /// <summary>The ship's diameter: twice its collision radius.</summary>
+    public static double DiameterKm(ShipState ship) => 2 * ship.Hull.CollisionRadiusKm;
+
     /// <summary>
     /// Where a warp to <paramref name="target"/> drops out: on the line from the target toward the ship, at
-    /// <paramref name="atKm"/> beyond its safe radius or at the default standoff. Null if the target is not in the system.
+    /// <paramref name="atKm"/> beyond its safe radius or at the default standoff, then backed off a further
+    /// <see cref="WarpBackoffDiameters"/> ship diameters toward the ship (project lead, 2026-12-10: "lore wise we
+    /// should be backing off the safe space"). With a <paramref name="scatterSeed"/>, the point is then moved to a
+    /// random spot within <see cref="WarpScatterDiameters"/> diameters, uniform in that ball; the game always gives
+    /// one. Null if the target is not in the system.
     /// </summary>
-    public static Vec3? WarpPoint(SystemState sys, ShipState ship, TargetRef target, double? atKm)
+    public static Vec3? WarpPoint(SystemState sys, ShipState ship, TargetRef target, double? atKm, int? scatterSeed = null)
     {
         if (sys.PositionOf(target) is not { } t) return null;
-        return t + (ship.PositionKm - t).Normalized(Vec3.UnitX) * WarpRangeKm(sys, ship, target, atKm);
+        var d = DiameterKm(ship);
+        var point = t + (ship.PositionKm - t).Normalized(Vec3.UnitX) * (WarpRangeKm(sys, ship, target, atKm) + WarpBackoffDiameters * d);
+        if (scatterSeed is { } seed)
+        {
+            // A uniform point in the ball: a uniform direction, and a radius from the cube root of a uniform number
+            // (the z of a uniform unit vector is uniform on [-1, 1]).
+            var u = (RandomUnit(seed, 1).Z + 1) / 2;
+            point += RandomUnit(seed, 0) * (WarpScatterDiameters * d * Math.Cbrt(u));
+        }
+        return point;
     }
 
     /// <summary>

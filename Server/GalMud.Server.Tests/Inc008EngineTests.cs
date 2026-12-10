@@ -68,7 +68,8 @@ public sealed class Inc008EngineTests
         // The nose starts on the line, so only the spin-up holds the jump back.
         var (sys, ship) = Scene();
         var order = Warp(sys, ship, 5);
-        var standoff = 6000 + Hull.CollisionRadiusKm + NavEngine.CasMarginKm + 1.0;
+        // The default 1 km beyond the safe radius, plus the drop-out margin of 10 ship diameters (INC-017).
+        var standoff = 6000 + Hull.CollisionRadiusKm + NavEngine.CasMarginKm + 1.0 + 20 * Hull.CollisionRadiusKm;
         Assert.True((order.Point - new Vec3(400_000 - standoff, 0, 0)).Length < 1e-6, $"arrival point {order.Point}");
         Assert.True(Order(sys, ship, order).Valid);
         Assert.Equal("aligning", ship.Phase);
@@ -170,7 +171,7 @@ public sealed class Inc008EngineTests
         Assert.True(close.Valid);
         var (sys3b, ship3b) = Scene();
         var surface = Warp(sys3b, ship3b, 5, atKm: 100);
-        Assert.Equal(6000 + Hull.CollisionRadiusKm + NavEngine.CasMarginKm + 100, (surface.Point - new Vec3(400_000, 0, 0)).Length, 6);
+        Assert.Equal(6000 + Hull.CollisionRadiusKm + NavEngine.CasMarginKm + 100 + 20 * Hull.CollisionRadiusKm, (surface.Point - new Vec3(400_000, 0, 0)).Length, 6);
         var plan = Order(sys3b, ship3b, surface);
         Assert.True(plan.Valid);
         Assert.Contains("safe_radius_added", plan.Notes);

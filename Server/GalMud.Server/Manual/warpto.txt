@@ -27,8 +27,9 @@ The warp has three phases. COURSE and the Navigation view show each:
   arrived     The ship drops out at rest 1 km beyond the object's safe
               radius, or <distance> beyond it with AT, on the side facing
               where you started. A bookmark or a point has no size: the
-              ship drops out on it, or <distance> short of it with AT. It
-              then keeps station there.
+              aim is the point itself, or <distance> short of it with AT.
+              Then the drop-out margin applies (below). The ship keeps
+              station where it drops out.
 
 While in transit the ship is outside normal space: nothing can see it on a
 scan and collision avoidance ignores it, and it cannot take new orders until
@@ -45,6 +46,13 @@ so any range you give is clear of the target; 0 means right at the safe
 radius. Bookmarks and points have no safe radius. A distance takes a unit: 8m, 1.5km, 2au; a bare number is km.
 MIN is the same as 0. MAX is not available for distances yet (no_limit).
 Arrival is judged to the metre.
+
+Every warp drops out short of its aim by a margin of 10 times your ship's
+width (1 km for the 100 m tutorial hull), scattered at random by up to one
+width in any direction. So you never drop out on the edge of an object's
+safe space, and the next jump can align without brushing it. The nav
+computer says so ("Dropping out 10 ship diameters short...") and the reply
+gives the actual drop-out point.
 
 Warps shorter than 150 km are refused: fly there with GOTO or APPROACH.
 A point inside an object is refused (invalid_destination). ALIGN TO turns
