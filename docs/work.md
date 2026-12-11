@@ -65,7 +65,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-023 · Channels: owned, typed, time-limited entries with an archive
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10: "I want to make sure you understand our general philosophy on how we are sharing information via channels. YOu may need to take a moment to refactor based on that understanding", with "don't forget an owner and messages should have a time to live... we will log channel information to archives so we can potentially recreate events... a stock set of server-side only channels that hold information like ship positions". Asked whether to refactor now, the lead answered "Yes, including the archive", which also decides ADR 006. During the work: "We can allow the client to cache any channel history they have recieved as they see fit."
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit f368097. Authorized by the project lead on 2026-12-10: "I want to make sure you understand our general philosophy on how we are sharing information via channels. YOu may need to take a moment to refactor based on that understanding", with "don't forget an owner and messages should have a time to live... we will log channel information to archives so we can potentially recreate events... a stock set of server-side only channels that hold information like ship positions". Asked whether to refactor now, the lead answered "Yes, including the archive", which also decides ADR 006. During the work: "We can allow the client to cache any channel history they have recieved as they see fit."
 
 **Acceptance criteria**
 1. **Channels, not feeds.** `nav`, `grid` and `ch1` are channels: each has an owner (`ship:<id>`), a source method run at its rate, entries kept in memory for a time to live, and stock aliases (`1` and `channel1` for `ch1`). Every subscriber of a channel gets the same entries; nothing in an entry depends on the connection (so no LIST indexes).
@@ -110,7 +110,7 @@ The lead's goal (2026-12-09) is parity with EVE Online in what a pilot can do wi
 
 ## INC-022 · Automated alerts end with their operation; order history outlasts a freeze
 
-**Status:** VERIFIED, awaiting acceptance. Authorized by the project lead on 2026-12-10, deciding an open piloting question: "Yellow alert can stop once the flip and burn is completed. In general an automated alert status ends when that operation or circumstance ends." Then, while this was in progress: "command history should persist a freeze and that history should live server side anyway, that way someone reconnecting can see where they left off."
+**Status:** ACCEPTED by the project lead on 2026-12-10 ("accept all"), as built at commit f368097. Authorized by the project lead on 2026-12-10, deciding an open piloting question: "Yellow alert can stop once the flip and burn is completed. In general an automated alert status ends when that operation or circumstance ends." Then, while this was in progress: "command history should persist a freeze and that history should live server side anyway, that way someone reconnecting can see where they left off."
 
 **Acceptance criteria**
 1. When the ship raises its own alert for an operation (today only a flip and burn, green to yellow), the alert returns to its earlier level when the operation ends.
